@@ -8,7 +8,7 @@ import { enMedia } from "./archivos.js";
 export const paginas = new Hono();
 
 const POR_PAGINA = 12;
-const VERSION = 9;
+const VERSION = 10;
 const cantonDeSlug = (s) => config.cantones.find((c) => slug(c) === s);
 const seccionDeSlug = (s) => config.secciones.find((c) => slug(c) === s);
 const urlNoticia = (n) => `/noticia/${n.slug}`;
@@ -17,6 +17,8 @@ const urlCanton = (c) => `/canton/${slug(c)}`;
 const PUBLICADAS = "estado = 'publicada' AND publicada_en <= strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const jsonSeguro = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
 const ZONA = { timeZone: "America/Guayaquil" };
+const HORAS_URGENTE = 24;
+const esUrgente = (n) => n.urgente && Date.now() - new Date(n.publicada_en) < HORAS_URGENTE * 36e5;
 
 /* ---------------- Iconos y motivos de cada cantón ---------------- */
 const ICONOS = {
@@ -54,7 +56,7 @@ async function comunes(c) {
   const dia = hoy();
   const [aj, urgentes, recientes, anuncios, vivo, proxima, masLeidas] = await Promise.all([
     ajustes(c.env),
-    b.todos(`SELECT slug, titulo, canton, seccion FROM noticias WHERE ${PUBLICADAS} AND urgente = 1 ORDER BY publicada_en DESC LIMIT 8`),
+    b.todos(`SELECT slug, titulo, canton, seccion FROM noticias WHERE ${PUBLICADAS} AND urgente = 1 AND publicada_en >= ? ORDER BY publicada_en DESC LIMIT 8`, new Date(Date.now() - HORAS_URGENTE * 36e5).toISOString()),
     b.todos(`SELECT slug, titulo, canton, seccion FROM noticias WHERE ${PUBLICADAS} ORDER BY publicada_en DESC LIMIT 5`),
     b.todos("SELECT * FROM anuncios WHERE activo = 1 ORDER BY espacio, orden, id"),
     b.uno("SELECT * FROM transmisiones WHERE estado = 'en_vivo' ORDER BY inicio DESC LIMIT 1"),
@@ -75,6 +77,7 @@ async function comunes(c) {
     seguidores: aj.seguidores || config.seguidores,
     whatsapp: aj.whatsapp || "",
     cinta: urgentes.length ? urgentes : recientes,
+    cintaUrgente: urgentes.length > 0,
     anuncios: { rotacion: 9, contacto: { correo: config.correo, whatsapp: aj.whatsapp || "" }, espacios },
     vivo, proxima, masLeidas,
   };
@@ -112,7 +115,7 @@ function cabeza(d, { titulo, descripcion, canonica, imagen, tipo = "website", js
   <link rel="canonical" href="${e(canon)}">
   <meta name="robots" content="${noindex ? "noindex, follow" : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"}">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#FFFFFF" id="color-tema">
+  <meta name="theme-color" content="#F8F7F2" id="color-tema">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Novedades">
   <meta property="og:site_name" content="${e(config.nombre)}">
@@ -133,7 +136,7 @@ function cabeza(d, { titulo, descripcion, canonica, imagen, tipo = "website", js
   <link rel="alternate" type="application/rss+xml" title="${e(config.nombre)}" href="/rss.xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,400..800&family=Nunito:ital,wght@0,800;0,900;1,700&family=Newsreader:ital,opsz,wght@0,6..72,400..800;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..800;1,6..72,400..600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css?v=${VERSION}">
   <script>(function(h){h.classList.add("js");try{var t=localStorage.getItem("tema");if(t==="oscuro"||t==="claro")h.setAttribute("data-tema",t);if(sessionStorage.getItem("intro-vista")||matchMedia("(prefers-reduced-motion: reduce)").matches)h.classList.add("sin-intro")}catch(e){h.classList.add("sin-intro")}})(document.documentElement)</script>
   ${jsonld.map((j) => `<script type="application/ld+json">${jsonSeguro(j)}</script>`).join("\n  ")}
@@ -191,13 +194,13 @@ function encabezado(d, actual = "") {
   </nav>
   ${d.vivo && actual !== "vivo" ? `<a class="barra-vivo" href="/en-vivo"><span class="envoltura barra-vivo-fila"><span class="vivo-sello"><span class="punto" aria-hidden="true"></span>Transmitiendo ahora</span>
     <span class="barra-vivo-titulo">${e(d.vivo.titulo)}</span><span class="barra-vivo-ver">Ver ${icono("flecha")}</span></span></a>` : ""}
-  ${d.cinta.length ? `<div class="ultima" role="region" aria-label="Última hora">
-    <span class="ultima-tag"><span class="punto" aria-hidden="true"></span>Última hora</span>
+  ${d.cinta.length ? `<div class="ultima" role="region" aria-label="${d.cintaUrgente ? "Última hora" : "Lo último"}">
+    <span class="ultima-tag${d.cintaUrgente ? "" : " ultima-tag--normal"}"><span class="punto${d.cintaUrgente ? "" : " punto--quieto"}" aria-hidden="true"></span>${d.cintaUrgente ? "Última hora" : "Lo último"}</span>
     <div class="ultima-cinta"><div class="ultima-pista" style="--duracion:${Math.max(30, d.cinta.length * 11)}s">${d.cinta.map((n) => cinta(n)).join("")}${d.cinta.map((n) => cinta(n, true)).join("")}</div></div>
   </div>` : ""}`;
 }
 
-const anuncio = (espacio, clase = espacio) =>
+const anuncio = (d, espacio, clase = espacio) => !(d.anuncios.espacios[espacio] || []).length ? "" :
   `<div class="espacio-anuncio espacio-anuncio--${clase}"><p class="espacio-etiqueta"><span>Publicidad</span><a href="#anunciate">Anúnciate aquí</a></p><aside class="anuncio anuncio--${clase}" data-espacio="${espacio}" aria-label="Publicidad"></aside></div>`;
 
 /* ---------------- Tarjetas de noticias ---------------- */
@@ -211,7 +214,7 @@ function foto(n, { prioridad = false } = {}) {
 
 function antetitulo(n) {
   const sec = n.seccion && n.seccion !== "Actualidad" ? `<a class="antetitulo-seccion" href="${urlSeccion(n.seccion)}">${e(n.seccion)}</a>` : "";
-  return `<p class="antetitulo">${n.urgente ? '<span class="sello-urgente">Última hora</span>' : ""}${sec}<a class="antetitulo-canton" href="${urlCanton(n.canton)}">${e(n.canton)}</a></p>`;
+  return `<p class="antetitulo">${esUrgente(n) ? '<span class="sello-urgente">Última hora</span>' : ""}${sec}<a class="antetitulo-canton" href="${urlCanton(n.canton)}">${e(n.canton)}</a></p>`;
 }
 
 function tarjeta(n, { nivel = "h3", variante = "", prioridad = false, resumen = false } = {}) {
@@ -230,13 +233,13 @@ function tarjeta(n, { nivel = "h3", variante = "", prioridad = false, resumen = 
 /* Mosaico asimétrico: cada noticia toma un tamaño distinto según su lugar */
 const PATRON = ["ancha", "", "", "", "superpuesta", "texto", "media", "media", "", "", "", "ancha"];
 const CON_RESUMEN = new Set(["ancha", "superpuesta", "texto"]);
-function mosaico(noticias, vacio) {
+function mosaico(d, noticias, vacio) {
   if (!noticias.length) return `<p class="vacio">${vacio}</p>`;
   return `<div class="mosaico">${noticias.map((n, i) => {
     const variante = PATRON[i % PATRON.length];
     const pieza = tarjeta(n, { variante, resumen: CON_RESUMEN.has(variante) });
-    const conAnuncio = (i === 3 || i === 7) && i < noticias.length - 1;
-    return pieza + (conAnuncio ? `<div class="mosaico-anuncio">${anuncio("entreNoticias", "entre")}</div>` : "");
+    const publicidad = (i === 3 || i === 7) && i < noticias.length - 1 ? anuncio(d, "entreNoticias", "entre") : "";
+    return pieza + (publicidad ? `<div class="mosaico-anuncio">${publicidad}</div>` : "");
   }).join("")}</div>`;
 }
 
@@ -256,7 +259,7 @@ function lateral(d) {
   const leidas = d.masLeidas.length ? `<section class="mas-leidas" aria-labelledby="mas-leidas"><h2 id="mas-leidas" class="titulo-bloque">Lo más leído</h2>
     <ol>${d.masLeidas.map((m) => `<li><a href="${urlNoticia(m)}">${e(m.titulo)}</a></li>`).join("")}</ol></section>` : "";
   return `<aside class="lateral"><div class="lateral-fijo">
-      ${anuncio("lateral")}
+      ${anuncio(d, "lateral")}
       ${leidas}
       <section class="fb-tarjeta" aria-labelledby="fb-titulo">
         <div class="fb-portada"><img src="/assets/compartir.webp" alt="" loading="lazy"></div>
@@ -459,16 +462,21 @@ paginas.get("/", async (c) => {
     ${pagina === 1 ? `<div class="envoltura edicion"><span class="edicion-fecha">${e(fechaHoy())}</span><em>${e(config.lema)}</em><span>Nueva Loja · Sucumbíos · Ecuador</span></div>` : ""}
     ${pagina === 1 && d.vivo ? bloqueVivo(d.vivo) : ""}
     ${pagina === 1 ? primera : `<div class="envoltura cabeza-seccion"><p class="titulo-seccion">Noticias de Sucumbíos <small>Página ${pagina}</small></p></div>`}
-    <div class="envoltura">${anuncio("cabecera")}</div>
+    ${anuncio(d, "cabecera") ? `<div class="envoltura">${anuncio(d, "cabecera")}</div>` : ""}
     <div class="envoltura columnas">
       <section aria-labelledby="ultimas">
         <h2 id="ultimas" class="titulo-bloque">Últimas noticias</h2>
-        ${mosaico(lista, "Todavía no hay más noticias publicadas.")}
+        ${mosaico(d, lista, "Todavía no hay más noticias publicadas.")}
         ${paginacion("/", pagina, Math.max(0, total.n - 3))}
       </section>
       ${lateral(d)}
     </div>
     ${pagina === 1 ? bandaVivo(d) : ""}
+    ${pagina === 1 ? `<section class="manifiesto" aria-label="Nuestra voz"><div class="envoltura revelar">
+      <p class="sobretitulo">Periodismo local</p>
+      <p class="manifiesto-frase">La Amazonía tiene<br> su propia voz.</p>
+      <p class="manifiesto-firma">Novedades Sucumbíos</p>
+    </div></section>` : ""}
     ${pagina === 1 ? `<section class="envoltura cantones-portada" aria-labelledby="cantones-titulo">
       <div class="bloque-cabeza"><h2 id="cantones-titulo" class="titulo-bloque">Sucumbíos, cantón por cantón</h2></div>
       <div class="cantones-portada-grid">${config.cantones.map((ct) => {
@@ -478,7 +486,7 @@ paginas.get("/", async (c) => {
           ${u ? `<span class="canton-tarjeta-ultima">${e(u.titulo)}</span>` : ""}</a>`;
       }).join("")}</div>
     </section>` : ""}
-    ${pagina === 1 ? `<section class="franja" aria-label="Publicidad">${anuncio("franja")}</section>` : ""}
+    ${pagina === 1 && anuncio(d, "franja") ? `<section class="franja" aria-label="Publicidad">${anuncio(d, "franja")}</section>` : ""}
     ${bloques}
   ${pie(d, "")}`);
 });
@@ -530,10 +538,10 @@ async function listado(c, { titulo, descripcion, raiz, filtro, valor, actual, ca
   ${encabezado(d, actual)}
   <main id="contenido">
     ${portada}
-    <div class="envoltura">${anuncio("cabecera")}</div>
+    ${anuncio(d, "cabecera") ? `<div class="envoltura">${anuncio(d, "cabecera")}</div>` : ""}
     <div class="envoltura columnas">
       <section aria-label="Noticias">
-        ${mosaico(noticias, `Todavía no hay noticias aquí. <a href="/">Ver todas las noticias</a>`)}
+        ${mosaico(d, noticias, `Todavía no hay noticias aquí. <a href="/">Ver todas las noticias</a>`)}
         ${paginacion(raiz, pagina, total.n)}
       </section>
       ${lateral(d)}
@@ -615,7 +623,7 @@ paginas.get("/en-vivo", async (c) => {
       <div class="vivo-anteriores-grid">${anteriores.map((t) => `<article class="revelar">
         <div class="medio medio--video">${reproductor(t.enlace, t.titulo, { perezoso: true })}</div>
         <h3>${e(t.titulo)}</h3><p class="tarjeta-meta">${tiempo(t.inicio || t.creado_en)}</p></article>`).join("")}</div></section>` : ""}
-    <div class="envoltura">${anuncio("cabecera")}</div>
+    ${anuncio(d, "cabecera") ? `<div class="envoltura">${anuncio(d, "cabecera")}</div>` : ""}
   ${pie(d, "vivo")}`);
 });
 
@@ -626,10 +634,12 @@ function videoHtml(n) {
   return `<div class="medio medio--video"><video controls playsinline preload="metadata"${n.imagen ? ` poster="${e(n.imagen)}"` : ""} src="${e(n.video)}"></video></div>`;
 }
 
-function insertarAnuncio(cuerpo) {
+function insertarAnuncio(d, cuerpo) {
+  const publicidad = anuncio(d, "entreNoticias", "entre");
+  if (!publicidad) return cuerpo;
   let cuenta = 0;
-  const conAnuncio = cuerpo.replace(/<\/p>/g, (m) => (++cuenta === 2 ? m + anuncio("entreNoticias", "entre") : m));
-  return cuenta >= 2 ? conAnuncio : cuerpo + anuncio("entreNoticias", "entre");
+  const conAnuncio = cuerpo.replace(/<\/p>/g, (m) => (++cuenta === 2 ? m + publicidad : m));
+  return cuenta >= 2 ? conAnuncio : cuerpo + publicidad;
 }
 
 function compartir(d, n) {
@@ -657,7 +667,7 @@ paginas.get("/noticia/:slug", async (c) => {
     b.todos(`SELECT * FROM noticias WHERE ${PUBLICADAS} AND id != ? ORDER BY (seccion = ?) + (canton = ?) DESC, publicada_en DESC LIMIT 6`, n.id, n.seccion, n.canton),
   ]);
   const galeria = JSON.parse(n.galeria || "[]");
-  const cuerpo = insertarAnuncio(textoAHtml(n.contenido || n.resumen));
+  const cuerpo = insertarAnuncio(d, textoAHtml(n.contenido || n.resumen));
   const descripcion = textoPlano(n.resumen || n.contenido, 158);
   const palabras = textoPlano(n.contenido || n.resumen, 1e6).split(/\s+/).filter(Boolean).length;
   const lectura = Math.max(1, Math.round(palabras / 200));
@@ -727,7 +737,7 @@ paginas.get("/noticia/:slug", async (c) => {
         ${lateral(d)}
       </div>
     </article>
-    <div class="envoltura">${anuncio("cabecera")}</div>
+    ${anuncio(d, "cabecera") ? `<div class="envoltura">${anuncio(d, "cabecera")}</div>` : ""}
     ${relacionadas.length ? `<section class="envoltura bloque-seccion bloque-seccion--tres" aria-labelledby="relacionadas"><div class="bloque-cabeza"><h2 id="relacionadas" class="titulo-bloque">Sigue leyendo</h2></div>
       <div class="bloque-rejilla">${relacionadas.map((r) => tarjeta(r)).join("")}</div></section>` : ""}
   ${pie(d, n.seccion)}`);
@@ -754,7 +764,7 @@ paginas.get("/buscar", async (c) => {
       ${termino ? "" : `<nav class="otros" aria-label="Explorar por cantón">${config.cantones.map((x) => `<a href="${urlCanton(x)}" style="${cc(x)}"><span class="punto-canton" aria-hidden="true"></span>${e(x)}</a>`).join("")}</nav>`}
     </header>
     <div class="envoltura columnas">
-      <section aria-label="Resultados">${termino ? mosaico(resultados, `No encontramos noticias con “${e(termino)}”. Prueba con otra palabra.`) : ""}</section>
+      <section aria-label="Resultados">${termino ? mosaico(d, resultados, `No encontramos noticias con “${e(termino)}”. Prueba con otra palabra.`) : ""}</section>
       ${lateral(d)}
     </div>
   ${pie(d, "buscar")}`);
@@ -826,7 +836,7 @@ paginas.get("/feed", (c) => c.redirect("/rss.xml", 301));
 
 paginas.get("/manifest.webmanifest", (c) => c.body(JSON.stringify({
   name: config.nombre, short_name: "Novedades", lang: "es-EC", start_url: "/", display: "standalone",
-  background_color: "#FFFFFF", theme_color: "#103D30",
+  background_color: "#F8F7F2", theme_color: "#06452B",
   icons: [{ src: "/assets/icono.png", sizes: "192x192", type: "image/png" }, { src: "/assets/icono-512.png", sizes: "512x512", type: "image/png" }],
 }), 200, { "content-type": "application/manifest+json" }));
 

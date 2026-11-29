@@ -286,7 +286,7 @@
   function pintarTema() {
     var oscuro = temaActual() === "oscuro";
     var meta = document.getElementById("color-tema");
-    if (meta) meta.setAttribute("content", oscuro ? "#0B1411" : "#FFFFFF");
+    if (meta) meta.setAttribute("content", oscuro ? "#0E1411" : "#F8F7F2");
     document.querySelectorAll("[data-tema-boton]").forEach(function (b) {
       b.setAttribute("aria-label", oscuro ? "Activar modo claro" : "Activar modo oscuro");
       var texto = b.querySelector("[data-tema-texto]");
