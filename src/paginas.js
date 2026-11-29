@@ -8,7 +8,7 @@ import { enMedia } from "./archivos.js";
 export const paginas = new Hono();
 
 const POR_PAGINA = 12;
-const VERSION = 10;
+const VERSION = 11;
 const cantonDeSlug = (s) => config.cantones.find((c) => slug(c) === s);
 const seccionDeSlug = (s) => config.secciones.find((c) => slug(c) === s);
 const urlNoticia = (n) => `/noticia/${n.slug}`;

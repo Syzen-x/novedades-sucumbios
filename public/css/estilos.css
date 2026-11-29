@@ -449,7 +449,7 @@ html:not(.js) .tema-boton, html:not(.js) .hoja-tema { display: none; }
 .ad-casa span { color: #D2E6DC; }
 .ad-casa a { background: #fff; color: var(--verde); font-weight: 800; padding: 10px 20px; border-radius: var(--radio); text-decoration: none; }
 
-.anuncio--cabecera, .anuncio--entre { aspect-ratio: 3 / 1; }
+.anuncio--cabecera, .anuncio--entre { aspect-ratio: 4 / 1; }
 .anuncio--lateral { aspect-ratio: 1 / 2; }
 .anuncio--franja { aspect-ratio: 16 / 9; max-height: 78vh; width: 100%; }
 .anuncio--flotante { aspect-ratio: 16 / 9; border-radius: 0; box-shadow: none; }

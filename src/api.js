@@ -15,9 +15,9 @@ const texto = (v, max = 20000) => String(v ?? "").slice(0, max).trim();
 const cuerpo = async (c) => { try { return await c.req.json(); } catch { return {}; } };
 
 export const ESPACIOS = {
-  cabecera: { nombre: "Banner principal", donde: "Debajo de la portada y al final de cada noticia", medida: "1500 × 500 px (3:1)", proporcion: 3 },
+  cabecera: { nombre: "Banner principal", donde: "Debajo de la portada y al final de cada noticia", medida: "1600 × 400 px (4:1)", proporcion: 4 },
   lateral: { nombre: "Lateral fijo", donde: "Columna derecha, se queda visible al bajar", medida: "600 × 1200 px (1:2)", proporcion: 0.5 },
-  entreNoticias: { nombre: "Entre noticias", donde: "En la lista de noticias y dentro del texto de cada nota", medida: "1500 × 500 px (3:1)", proporcion: 3 },
+  entreNoticias: { nombre: "Entre noticias", donde: "En la lista de noticias y dentro del texto de cada nota", medida: "1600 × 400 px (4:1)", proporcion: 4 },
   franja: { nombre: "Franja de video", donde: "A todo lo ancho, en medio de la portada", medida: "1920 × 1080 px (16:9)", proporcion: 16 / 9 },
   flotante: { nombre: "Flotante", donde: "Ventanita abajo a la derecha (se puede cerrar)", medida: "1280 × 720 px (16:9)", proporcion: 16 / 9 },
 };

@@ -77,9 +77,9 @@ Para conectarlo (carpeta `servidor-archivos/`):
 
 | Espacio          | Dónde sale                                         | Medida recomendada |
 |------------------|----------------------------------------------------|--------------------|
-| Banner principal | Debajo de la portada y al final de cada noticia    | 1500 × 500 (3:1)   |
+| Banner principal | Debajo de la portada y al final de cada noticia    | 1600 × 400 (4:1)   |
 | Lateral fijo     | Columna derecha, visible mientras se lee           | 600 × 1200 (1:2)   |
-| Entre noticias   | En la lista de noticias y dentro de cada nota      | 1500 × 500 (3:1)   |
+| Entre noticias   | En la lista de noticias y dentro de cada nota      | 1600 × 400 (4:1)   |
 | Franja de video  | A todo lo ancho, en la portada                     | 1920 × 1080 (16:9) |
 | Flotante         | Ventanita abajo a la derecha (se puede cerrar)     | 1280 × 720 (16:9)  |
 
