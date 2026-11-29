@@ -25,7 +25,7 @@
     intro.classList.add("activa");
     guardar("intro-vista", "1");
     var cerrarIntro = function () { intro.classList.add("oculta"); };
-    setTimeout(cerrarIntro, 3300);
+    setTimeout(cerrarIntro, 2600);
     window.addEventListener("click", cerrarIntro, { once: true });
     window.addEventListener("keydown", cerrarIntro, { once: true });
   }
@@ -264,12 +264,101 @@
     });
   }
 
-  /* ---------- Menú de cantones: se cierra al tocar fuera o con Escape ---------- */
-  var cantones = document.querySelector(".menu-cantones");
-  if (cantones) {
-    document.addEventListener("click", function (e) { if (cantones.open && !cantones.contains(e.target)) cantones.open = false; });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && cantones.open) { cantones.open = false; cantones.querySelector("summary").focus(); }
+  /* ---------- Menús desplegables: se cierran al tocar fuera o con Escape ---------- */
+  var desplegables = document.querySelectorAll(".menu-cantones, .busca");
+  document.addEventListener("click", function (e) {
+    desplegables.forEach(function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    desplegables.forEach(function (d) { if (d.open) { d.open = false; d.querySelector("summary").focus(); } });
+  });
+  var busca = document.querySelector(".busca");
+  if (busca) busca.addEventListener("toggle", function () { if (busca.open) busca.querySelector("input").focus(); });
+
+  /* ---------- Modo oscuro ---------- */
+  var raiz = document.documentElement;
+  var sistemaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
+  function temaActual() {
+    var t = raiz.getAttribute("data-tema");
+    return t === "oscuro" || t === "claro" ? t : sistemaOscuro.matches ? "oscuro" : "claro";
+  }
+  function pintarTema() {
+    var oscuro = temaActual() === "oscuro";
+    var meta = document.getElementById("color-tema");
+    if (meta) meta.setAttribute("content", oscuro ? "#0B1411" : "#FFFFFF");
+    document.querySelectorAll("[data-tema-boton]").forEach(function (b) {
+      b.setAttribute("aria-label", oscuro ? "Activar modo claro" : "Activar modo oscuro");
+      var texto = b.querySelector("[data-tema-texto]");
+      if (texto) texto.textContent = oscuro ? "Modo claro" : "Modo oscuro";
+    });
+  }
+  document.querySelectorAll("[data-tema-boton]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var nuevo = temaActual() === "oscuro" ? "claro" : "oscuro";
+      raiz.setAttribute("data-tema", nuevo);
+      try { localStorage.setItem("tema", nuevo); } catch (e) {}
+      pintarTema();
+    });
+  });
+  if (sistemaOscuro.addEventListener) sistemaOscuro.addEventListener("change", pintarTema);
+  pintarTema();
+
+  /* ---------- Aparición suave al bajar ---------- */
+  var revelar = document.querySelectorAll(".revelar");
+  if (revelar.length && "IntersectionObserver" in window && !reducirMovimiento) {
+    raiz.classList.add("revelando");
+    var observador = new IntersectionObserver(function (entradas) {
+      var n = 0;
+      entradas.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        en.target.style.setProperty("--retraso", Math.min(n++ * 70, 280) + "ms");
+        en.target.classList.add("visto");
+        observador.unobserve(en.target);
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
+    revelar.forEach(function (el) { observador.observe(el); });
+  }
+
+  /* ---------- Menú del celular (hoja que sube desde abajo) ---------- */
+  var hoja = document.getElementById("hoja");
+  if (hoja && typeof hoja.showModal === "function") {
+    var abrirHoja = function (parte) {
+      hoja.showModal();
+      var destino = document.getElementById("hoja-" + parte);
+      hoja.scrollTop = 0;
+      if (destino && parte === "cantones") destino.scrollIntoView({ block: "start" });
+    };
+    document.querySelectorAll("[data-hoja]").forEach(function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); abrirHoja(a.getAttribute("data-hoja")); });
+    });
+    hoja.querySelector(".hoja-cerrar").addEventListener("click", function () { hoja.close(); });
+    hoja.addEventListener("click", function (e) { if (e.target === hoja) hoja.close(); });
+  }
+
+  /* ---------- Barra de lectura en las noticias ---------- */
+  var progreso = document.querySelector(".progreso span");
+  var cuerpoNota = document.querySelector(".articulo-principal");
+  if (progreso && cuerpoNota) {
+    var pendiente = false;
+    var medir = function () {
+      pendiente = false;
+      var r = cuerpoNota.getBoundingClientRect();
+      var total = r.height - window.innerHeight * 0.6;
+      var p = total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 1;
+      progreso.style.setProperty("--p", p.toFixed(3));
+    };
+    window.addEventListener("scroll", function () { if (!pendiente) { pendiente = true; requestAnimationFrame(medir); } }, { passive: true });
+    medir();
+  }
+
+  /* ---------- Compartir con el menú del teléfono ---------- */
+  if (navigator.share) {
+    document.querySelectorAll(".compartir-nativo").forEach(function (b) {
+      b.hidden = false;
+      b.addEventListener("click", function () {
+        navigator.share({ title: b.getAttribute("data-titulo"), url: b.getAttribute("data-url") }).catch(function () {});
+      });
     });
   }
 })();
