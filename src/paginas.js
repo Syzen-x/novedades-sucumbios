@@ -251,6 +251,7 @@ const organizacion = (d) => ({
   "@type": "NewsMediaOrganization",
   "@id": `${d.sitio}/#organizacion`,
   name: config.nombre,
+  alternateName: "Novedades Sucumbios",
   url: d.sitio + "/",
   logo: { "@type": "ImageObject", url: d.abs("/assets/logo-512.png"), width: 512, height: 512 },
   sameAs: [config.facebook, config.telegram, config.tiktok],
@@ -327,7 +328,8 @@ paginas.get("/", async (c) => {
     canonica: pagina > 1 ? `/?pagina=${pagina}` : "/",
     titulo: pagina > 1 ? `Noticias, página ${pagina}` : "",
     jsonld: [organizacion(d), { "@context": "https://schema.org", "@type": "WebSite", "@id": `${d.sitio}/#sitio`, url: d.sitio + "/",
-      name: config.nombre, inLanguage: "es-EC", publisher: { "@id": `${d.sitio}/#organizacion` },
+      name: config.nombre, alternateName: ["Novedades Sucumbios", "Novedades Sucumbíos Nueva Loja", "novedadessucumbios.com"],
+      inLanguage: "es-EC", publisher: { "@id": `${d.sitio}/#organizacion` },
       potentialAction: { "@type": "SearchAction", target: `${d.sitio}/buscar?q={q}`, "query-input": "required name=q" } }],
   })}
 <body class="inicio">
