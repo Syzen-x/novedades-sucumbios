@@ -8,7 +8,7 @@ import { enMedia } from "./archivos.js";
 export const paginas = new Hono();
 
 const POR_PAGINA = 12;
-const VERSION = 8;
+const VERSION = 9;
 const cantonDeSlug = (s) => config.cantones.find((c) => slug(c) === s);
 const seccionDeSlug = (s) => config.secciones.find((c) => slug(c) === s);
 const urlNoticia = (n) => `/noticia/${n.slug}`;
@@ -100,7 +100,7 @@ const plataforma = (enlace) => (idYoutube(enlace) ? "Comentar en YouTube" : "Com
 function cabeza(d, { titulo, descripcion, canonica, imagen, tipo = "website", jsonld = [], noindex = false, extra = "" }) {
   const t = titulo ? `${titulo} | ${config.nombre}` : `${config.nombre}: noticias de Nueva Loja y toda la provincia`;
   const desc = descripcion || config.descripcion;
-  const img = d.abs(imagen || "/assets/portada.jpg");
+  const img = d.abs(imagen || "/assets/compartir.jpg");
   const canon = d.abs(canonica || "/");
   return `<!doctype html>
 <html lang="es-EC">
@@ -127,13 +127,13 @@ function cabeza(d, { titulo, descripcion, canonica, imagen, tipo = "website", js
   <meta name="twitter:description" content="${e(desc)}">
   <meta name="twitter:image" content="${e(img)}">
   ${extra}
-  <link rel="icon" href="/assets/favicon.png" type="image/png">
-  <link rel="apple-touch-icon" href="/assets/logo-512.png">
+  <link rel="icon" href="/assets/icono.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icono-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="alternate" type="application/rss+xml" title="${e(config.nombre)}" href="/rss.xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..800;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,400..800&family=Nunito:ital,wght@0,800;0,900;1,700&family=Newsreader:ital,opsz,wght@0,6..72,400..800;1,6..72,400..600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css?v=${VERSION}">
   <script>(function(h){h.classList.add("js");try{var t=localStorage.getItem("tema");if(t==="oscuro"||t==="claro")h.setAttribute("data-tema",t);if(sessionStorage.getItem("intro-vista")||matchMedia("(prefers-reduced-motion: reduce)").matches)h.classList.add("sin-intro")}catch(e){h.classList.add("sin-intro")}})(document.documentElement)</script>
   ${jsonld.map((j) => `<script type="application/ld+json">${jsonSeguro(j)}</script>`).join("\n  ")}
@@ -164,8 +164,8 @@ function encabezado(d, actual = "") {
   <header class="cabecera">
     <div class="envoltura cabecera-fila">
       <a class="logo" href="/" aria-label="${e(config.nombre)}, inicio">
-        <span class="marca marca--cabecera" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="48" height="48"><span class="marca-brillo"></span></span>
-        <span class="logo-texto"><strong>Novedades Sucumbíos</strong><small>${e(config.lema)}</small></span>
+        <span class="marca marca--cabecera" aria-hidden="true"><img class="solo-claro" src="/assets/isotipo.webp" alt="" width="58" height="39"><img class="solo-oscuro" src="/assets/isotipo-oscuro.webp" alt="" width="58" height="39"><span class="marca-brillo"></span></span>
+        <span class="logo-texto"><strong><span>Novedades</span> <span>Sucumbíos</span></strong><small>${e(config.voz)}</small></span>
       </a>
       <div class="herramientas">
         <details class="busca">
@@ -259,8 +259,8 @@ function lateral(d) {
       ${anuncio("lateral")}
       ${leidas}
       <section class="fb-tarjeta" aria-labelledby="fb-titulo">
-        <div class="fb-portada"><img src="/assets/portada.webp" alt="" loading="lazy"></div>
-        <img class="fb-logo" src="/assets/logo.webp" alt="" width="64" height="64" loading="lazy">
+        <div class="fb-portada"><img src="/assets/compartir.webp" alt="" loading="lazy"></div>
+        <img class="fb-logo" src="/assets/isotipo.webp" alt="" width="64" height="64" loading="lazy">
         <h2 id="fb-titulo">Síguenos en Facebook</h2>
         <p><strong>${e(d.seguidores)}</strong> personas reciben nuestras noticias y transmisiones en vivo.</p>
         <a class="boton boton--fb" href="${config.facebook}" target="_blank" rel="noopener">Seguir la página</a>
@@ -297,8 +297,8 @@ function pie(d, actual = "") {
   <footer class="pie">
     <div class="envoltura">
       <div class="pie-voz">
-        <img src="/assets/logo.webp" alt="" width="88" height="88" loading="lazy">
-        <p>${e(config.voz)}</p>
+        <img src="/assets/logo-completo-oscuro.webp" alt="${e(config.nombre)}: ${e(config.voz)}" width="900" height="684" loading="lazy">
+        <p>${e(config.lema)}.<br>Noticias de Nueva Loja y toda la provincia, al momento.</p>
       </div>
       <div class="pie-grid">
         <div class="pie-marca">
@@ -343,8 +343,7 @@ function pie(d, actual = "") {
 }
 
 const intro = () => `<div class="intro" id="intro" aria-hidden="true">
-    <div class="marca marca--intro"><img src="/assets/logo.webp" alt=""><span class="marca-brillo"></span></div>
-    <p class="intro-voz">${e(config.voz)}</p>
+    <div class="marca marca--intro"><img class="solo-claro" src="/assets/logo-completo.webp" alt=""><img class="solo-oscuro" src="/assets/logo-completo-oscuro.webp" alt=""></div>
   </div>`;
 
 const organizacion = (d) => ({
@@ -355,7 +354,7 @@ const organizacion = (d) => ({
   alternateName: "Novedades Sucumbios",
   slogan: config.voz,
   url: d.sitio + "/",
-  logo: { "@type": "ImageObject", url: d.abs("/assets/logo-512.png"), width: 512, height: 512 },
+  logo: { "@type": "ImageObject", url: d.abs("/assets/icono-512.png"), width: 512, height: 512 },
   sameAs: [config.facebook, config.telegram, config.tiktok],
   email: config.correo,
   address: { "@type": "PostalAddress", addressLocality: "Nueva Loja", addressRegion: "Sucumbíos", addressCountry: "EC" },
@@ -457,7 +456,7 @@ paginas.get("/", async (c) => {
   ${encabezado(d, "")}
   <main id="contenido">
     <h1 class="oculto">${e(config.nombre)}: noticias de Nueva Loja y toda la provincia de Sucumbíos</h1>
-    ${pagina === 1 ? `<div class="envoltura edicion"><span class="edicion-fecha">${e(fechaHoy())}</span><em>${e(config.voz)}</em><span>Nueva Loja · Sucumbíos · Ecuador</span></div>` : ""}
+    ${pagina === 1 ? `<div class="envoltura edicion"><span class="edicion-fecha">${e(fechaHoy())}</span><em>${e(config.lema)}</em><span>Nueva Loja · Sucumbíos · Ecuador</span></div>` : ""}
     ${pagina === 1 && d.vivo ? bloqueVivo(d.vivo) : ""}
     ${pagina === 1 ? primera : `<div class="envoltura cabeza-seccion"><p class="titulo-seccion">Noticias de Sucumbíos <small>Página ${pagina}</small></p></div>`}
     <div class="envoltura">${anuncio("cabecera")}</div>
@@ -569,7 +568,7 @@ paginas.get("/en-vivo", async (c) => {
   const v = d.vivo;
   const evento = (t) => ({
     "@context": "https://schema.org", "@type": "VideoObject", name: t.titulo, description: t.descripcion || t.titulo,
-    thumbnailUrl: d.abs("/assets/portada.jpg"), uploadDate: t.inicio || t.creado_en, embedUrl: t.enlace,
+    thumbnailUrl: d.abs("/assets/compartir.jpg"), uploadDate: t.inicio || t.creado_en, embedUrl: t.enlace,
     publication: { "@type": "BroadcastEvent", isLiveBroadcast: true, startDate: t.inicio || t.programada_para },
   });
   return html(c, `${cabeza(d, {
@@ -602,7 +601,7 @@ paginas.get("/en-vivo", async (c) => {
       </div>
       ${lateral(d)}
     </div>` : `<div class="envoltura vivo-vacio">
-      <div class="vivo-pantalla" aria-hidden="true"><img src="/assets/logo.webp" alt=""><span>Volvemos pronto</span></div>
+      <div class="vivo-pantalla" aria-hidden="true"><img src="/assets/isotipo-oscuro.webp" alt=""><span>Volvemos pronto</span></div>
       <div>
         <p>${d.proxima ? `La próxima transmisión es <strong>${e(d.proxima.titulo)}</strong>, el ${e(fechaLarga(d.proxima.programada_para))}.` : "Ahora mismo no estamos transmitiendo."} Cuando salgamos en vivo, la transmisión aparece aquí y en la portada.</p>
         <div class="vivo-acciones">
@@ -678,13 +677,13 @@ paginas.get("/noticia/:slug", async (c) => {
       { "@context": "https://schema.org", "@type": "NewsArticle",
         mainEntityOfPage: { "@type": "WebPage", "@id": d.abs(urlNoticia(n)) },
         headline: n.titulo.slice(0, 110), description: descripcion,
-        image: [d.abs(n.imagen || "/assets/portada.jpg")],
+        image: [d.abs(n.imagen || "/assets/compartir.jpg")],
         datePublished: n.publicada_en, dateModified: n.actualizada_en, articleSection: n.seccion, keywords: [n.canton, "Sucumbíos", n.seccion].join(", "), inLanguage: "es-EC",
         contentLocation: { "@type": "Place", name: `${n.canton}, Sucumbíos, Ecuador` },
         author: n.autor ? { "@type": "Person", name: n.autor } : { "@type": "Organization", name: config.nombre, url: d.sitio + "/" },
-        publisher: { "@type": "NewsMediaOrganization", name: config.nombre, logo: { "@type": "ImageObject", url: d.abs("/assets/logo-512.png") } },
+        publisher: { "@type": "NewsMediaOrganization", name: config.nombre, logo: { "@type": "ImageObject", url: d.abs("/assets/icono-512.png") } },
         ...(n.video && n.video.startsWith("/subidas/") ? { video: { "@type": "VideoObject", name: n.titulo, description: descripcion,
-          contentUrl: d.abs(n.video), thumbnailUrl: d.abs(n.imagen || "/assets/portada.jpg"), uploadDate: n.publicada_en } } : {}) },
+          contentUrl: d.abs(n.video), thumbnailUrl: d.abs(n.imagen || "/assets/compartir.jpg"), uploadDate: n.publicada_en } } : {}) },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
         { "@type": "ListItem", position: 1, name: "Inicio", item: d.sitio + "/" },
         { "@type": "ListItem", position: 2, name: n.seccion, item: d.sitio + urlSeccion(n.seccion) },
@@ -828,7 +827,7 @@ paginas.get("/feed", (c) => c.redirect("/rss.xml", 301));
 paginas.get("/manifest.webmanifest", (c) => c.body(JSON.stringify({
   name: config.nombre, short_name: "Novedades", lang: "es-EC", start_url: "/", display: "standalone",
   background_color: "#FFFFFF", theme_color: "#103D30",
-  icons: [{ src: "/assets/favicon.png", sizes: "192x192", type: "image/png" }, { src: "/assets/logo-512.png", sizes: "512x512", type: "image/png" }],
+  icons: [{ src: "/assets/icono.png", sizes: "192x192", type: "image/png" }, { src: "/assets/icono-512.png", sizes: "512x512", type: "image/png" }],
 }), 200, { "content-type": "application/manifest+json" }));
 
 /* ---------------- 404 ---------------- */

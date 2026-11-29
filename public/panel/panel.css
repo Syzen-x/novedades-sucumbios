@@ -96,6 +96,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lima); outline: 
   background: radial-gradient(60% 50% at 50% 30%, #183A22 0%, var(--carbon) 70%); }
 .ingreso-caja { width: min(380px, 100%); display: grid; gap: 18px; }
 .ingreso-caja img { width: 120px; margin: 0 auto; }
+.ingreso-caja img.ingreso-logo { width: 230px; }
 .ingreso-caja h1 { text-align: center; font-size: 1.5rem; font-stretch: 80%; font-weight: 850; }
 .ingreso-caja form { display: grid; gap: 14px; background: var(--superficie); border: 1px solid var(--borde); padding: 22px; border-radius: 16px; }
 .ingreso-caja .btn { width: 100%; min-height: 44px; }

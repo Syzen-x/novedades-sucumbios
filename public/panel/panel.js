@@ -196,7 +196,7 @@
     if (dialogo.open) dialogo.close();
     app.innerHTML =
       '<main class="ingreso"><div class="ingreso-caja">' +
-      '<img src="/assets/logo.webp" alt="Novedades Sucumbíos">' +
+      '<img class="ingreso-logo" src="/assets/logo-completo-oscuro.webp" alt="Novedades Sucumbíos">' +
       "<h1>Panel de la redacción</h1>" +
       '<form id="form-ingreso" novalidate>' +
       (mensaje ? '<p class="error-form" role="alert">' + esc(mensaje) + "</p>" : "") +
@@ -257,10 +257,10 @@
     }).join("");
     app.innerHTML =
       '<div class="barra-movil"><button class="btn btn--icono btn--texto" type="button" id="abrir-menu" aria-label="Abrir menú" aria-expanded="false">' + icono("menu") + "</button>" +
-      '<img src="/assets/logo.webp" alt=""><strong>Panel</strong></div>' +
+      '<img src="/assets/isotipo-oscuro.webp" alt=""><strong>Panel</strong></div>' +
       '<div class="marco">' +
       '<aside class="lateral" id="lateral">' +
-      '<a class="marca" href="' + inicioSegunRol() + '"><img src="/assets/logo.webp" alt=""><span><strong>Novedades<br>Sucumbíos</strong><small>Panel de la redacción</small></span></a>' +
+      '<a class="marca" href="' + inicioSegunRol() + '"><img src="/assets/isotipo-oscuro.webp" alt=""><span><strong>Novedades<br>Sucumbíos</strong><small>Panel de la redacción</small></span></a>' +
       '<nav class="menu" aria-label="Secciones del panel">' + menu + "</nav>" +
       '<div class="lateral-pie"><div class="quien">' + esc(usuario.nombre) + "<small>" + (usuario.rol === "admin" ? "Administrador" : "Editor") + "</small></div>" +
       '<div class="acciones"><a class="btn btn--chico" href="/" target="_blank" rel="noopener">' + icono("web").replace('aria-hidden="true"', 'aria-hidden="true" width="14" height="14"') + "Ver la web</a>" +
