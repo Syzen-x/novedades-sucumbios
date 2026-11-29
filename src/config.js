@@ -6,6 +6,8 @@ export const config = {
   tiktok: "https://www.tiktok.com/@novedadesucumbio",
   correo: "sucumbiosaldia1@gmail.com",
   seguidores: "763K",
+  lema: "La voz de nuestra Amazonía",
+  secciones: ["Actualidad", "Seguridad", "Política", "Economía", "Deportes", "Comunidad"],
   cantones: ["Lago Agrio", "Shushufindi", "Cascales", "Gonzalo Pizarro", "Putumayo", "Sucumbíos", "Cuyabeno", "Provincia"],
 };
 

@@ -263,4 +263,13 @@
       if (e.key === "ArrowRight") ver(indice + 1);
     });
   }
+
+  /* ---------- Menú de cantones: se cierra al tocar fuera o con Escape ---------- */
+  var cantones = document.querySelector(".menu-cantones");
+  if (cantones) {
+    document.addEventListener("click", function (e) { if (cantones.open && !cantones.contains(e.target)) cantones.open = false; });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && cantones.open) { cantones.open = false; cantones.querySelector("summary").focus(); }
+    });
+  }
 })();

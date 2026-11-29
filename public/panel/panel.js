@@ -6,6 +6,7 @@
   var dialogo = document.getElementById("dialogo");
   var usuario = null;
   var sinGuardar = false;
+  var SECCIONES_NOTICIA = ["Actualidad", "Seguridad", "Política", "Economía", "Deportes", "Comunidad"];
   var CANTONES = ["Lago Agrio", "Shushufindi", "Cascales", "Gonzalo Pizarro", "Putumayo", "Sucumbíos", "Cuyabeno", "Provincia"];
   var TIPOS_ANUNCIO = { imagen: "Imagen o GIF", video: "Video (MP4)", youtube: "Video de YouTube", html: "Diseño en HTML", iframe: "Página externa (iframe)" };
 
@@ -359,7 +360,7 @@
         return '<a class="fila-noticia" href="#/noticias/' + n.id + '">' +
           '<span class="miniatura"' + (n.imagen ? ' style="background-image:url(\'' + esc(n.imagen) + '\')"' : "") + ">" + (n.imagen ? "" : "Sin foto") + "</span>" +
           "<span><h3>" + esc(n.titulo) + '</h3><span class="meta">' +
-          '<span class="canton">' + esc(n.canton) + "</span>" +
+          '<span class="canton">' + esc((n.seccion && n.seccion !== "Actualidad" ? n.seccion + " · " : "") + n.canton) + "</span>" +
           '<span class="insignia insignia--' + n.estado + '">' + (n.estado === "publicada" ? "Publicada" : "Borrador") + "</span>" +
           (n.destacada ? '<span class="insignia insignia--destacada">Principal</span>' : "") +
           (n.urgente ? '<span class="insignia insignia--urgente">Última hora</span>' : "") +
@@ -437,6 +438,9 @@
           '<p class="estado-guardado" id="estado-guardado">' + (id ? "Sin cambios" : "Aún no se guarda") + "</p>" +
         "</section>" +
         '<section class="tarjeta">' +
+          '<label class="campo"><span>Sección</span><select name="seccion">' + SECCIONES_NOTICIA.map(function (s) {
+            return "<option" + (s === (n.seccion || "Actualidad") ? " selected" : "") + ">" + esc(s) + "</option>";
+          }).join("") + "</select></label>" +
           '<label class="campo"><span>Cantón</span><select name="canton">' + CANTONES.map(function (c) {
             return "<option" + (c === n.canton ? " selected" : "") + ">" + esc(c) + "</option>";
           }).join("") + "</select></label>" +
@@ -567,6 +571,7 @@
         resumen: form.resumen.value.trim(),
         contenido: form.contenido.value,
         canton: form.canton.value,
+        seccion: form.seccion.value,
         imagen: foto.url || "",
         imagen_texto: form.imagen_texto.value.trim(),
         video: video.url || "",

@@ -77,6 +77,7 @@ function noticiaDesdeCuerpo(b) {
     resumen: texto(b.resumen, 400),
     contenido: texto(b.contenido, 60000),
     canton: config.cantones.includes(b.canton) ? b.canton : "Provincia",
+    seccion: config.secciones.includes(b.seccion) ? b.seccion : "Actualidad",
     imagen: texto(b.imagen, 500),
     imagen_texto: texto(b.imagen_texto, 300),
     video: texto(b.video, 500),
@@ -96,7 +97,7 @@ api.get("/noticias", requiere(), async (c) => {
   const porPagina = 30;
   const b = base(c.env);
   const [filas, total] = await Promise.all([
-    b.todos(`SELECT n.id, n.slug, n.titulo, n.canton, n.imagen, n.estado, n.urgente, n.destacada, n.publicada_en,
+    b.todos(`SELECT n.id, n.slug, n.titulo, n.canton, n.seccion, n.imagen, n.estado, n.urgente, n.destacada, n.publicada_en,
         n.actualizada_en, n.vistas, n.video != '' AS tiene_video, u.nombre AS autor
       FROM noticias n LEFT JOIN usuarios u ON u.id = n.autor_id
       WHERE n.titulo LIKE ? ORDER BY n.publicada_en DESC LIMIT ? OFFSET ?`, q, porPagina, (pagina - 1) * porPagina),
@@ -114,9 +115,9 @@ api.post("/noticias", requiere(), async (c) => {
   let n;
   try { n = noticiaDesdeCuerpo(await cuerpo(c)); } catch (e) { return error(c, 400, e.message); }
   const b = base(c.env);
-  const r = await b.correr(`INSERT INTO noticias (slug, titulo, resumen, contenido, canton, imagen, imagen_texto, video, galeria, enlace_facebook,
-      urgente, destacada, estado, autor_id, publicada_en, actualizada_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    await slugUnico(c.env, n.titulo), n.titulo, n.resumen, n.contenido, n.canton, n.imagen, n.imagen_texto, n.video, n.galeria,
+  const r = await b.correr(`INSERT INTO noticias (slug, titulo, resumen, contenido, canton, seccion, imagen, imagen_texto, video, galeria, enlace_facebook,
+      urgente, destacada, estado, autor_id, publicada_en, actualizada_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    await slugUnico(c.env, n.titulo), n.titulo, n.resumen, n.contenido, n.canton, n.seccion, n.imagen, n.imagen_texto, n.video, n.galeria,
     n.enlace_facebook, n.urgente, n.destacada, n.estado, c.get("usuario").id, n.publicada_en, ahoraIso());
   const id = r.meta.last_row_id;
   if (n.destacada) await b.correr("UPDATE noticias SET destacada = 0 WHERE id != ?", id);
@@ -132,9 +133,9 @@ api.put("/noticias/:id", requiere(), async (c) => {
   try { n = noticiaDesdeCuerpo(await cuerpo(c)); } catch (e) { return error(c, 400, e.message); }
   // el enlace solo cambia mientras es borrador, para no romper enlaces ya compartidos
   const nuevoSlug = actual.estado === "borrador" && n.titulo !== actual.titulo ? await slugUnico(c.env, n.titulo, id) : actual.slug;
-  const sentencias = [[`UPDATE noticias SET slug=?, titulo=?, resumen=?, contenido=?, canton=?, imagen=?, imagen_texto=?, video=?, galeria=?,
+  const sentencias = [[`UPDATE noticias SET slug=?, titulo=?, resumen=?, contenido=?, canton=?, seccion=?, imagen=?, imagen_texto=?, video=?, galeria=?,
       enlace_facebook=?, urgente=?, destacada=?, estado=?, publicada_en=?, actualizada_en=? WHERE id=?`,
-    nuevoSlug, n.titulo, n.resumen, n.contenido, n.canton, n.imagen, n.imagen_texto, n.video, n.galeria, n.enlace_facebook,
+    nuevoSlug, n.titulo, n.resumen, n.contenido, n.canton, n.seccion, n.imagen, n.imagen_texto, n.video, n.galeria, n.enlace_facebook,
     n.urgente, n.destacada, n.estado, n.publicada_en, ahoraIso(), id]];
   if (n.destacada) sentencias.push(["UPDATE noticias SET destacada = 0 WHERE id != ?", id]);
   await b.lote(sentencias);
