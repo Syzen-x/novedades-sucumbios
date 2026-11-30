@@ -752,6 +752,7 @@ paginas.get("/buscar", async (c) => {
     termino ? base(c.env).todos(`SELECT * FROM noticias WHERE ${PUBLICADAS} AND (titulo LIKE ? OR resumen LIKE ? OR contenido LIKE ?)
       ORDER BY publicada_en DESC LIMIT 30`, patron, patron, patron) : [],
   ]);
+  registrarVisita(c, "/buscar");
   return html(c, `${cabeza(d, { titulo: termino ? `Resultados para "${termino}"` : "Buscar noticias", canonica: "/buscar", noindex: true })}
 <body class="busqueda">
   ${encabezado(d, "buscar")}

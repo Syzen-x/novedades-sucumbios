@@ -981,6 +981,22 @@
     return '<a href="#/estadisticas/noticias/' + n.id + '">' + esc(n.titulo) + "</a>";
   }
 
+  /** Visitas por página: por tipo (barras) y cada página fuera de las noticias (tabla) */
+  function seccionPaginas(pp, total) {
+    if (!pp || !pp.tipos.length) return "";
+    var maxP = Math.max.apply(null, pp.paginas.map(function (x) { return x.visitas; }).concat([1]));
+    return '<section class="tarjeta"><h2>Visitas por página</h2><p class="sub">Qué partes de la web abre la gente. Las noticias, una por una, están en «Por noticia».</p>' +
+      '<div class="graficos graficos--paginas"><div><h3 class="sub-titulo">Por tipo de página</h3>' + barras(pp.tipos, total) + "</div>" +
+      '<div><h3 class="sub-titulo">Portada, cantones y secciones</h3>' +
+      (pp.paginas.length ? '<div class="tabla-envoltura"><table class="ranking"><thead><tr><th>Página</th><th>Tipo</th><th class="num">Visitas</th><th class="num">Visitantes</th></tr></thead><tbody>' +
+        pp.paginas.map(function (x) {
+          return '<tr><td><a href="' + esc(x.ruta) + '" target="_blank" rel="noopener">' + esc(x.nombre) + "</a>" +
+            '<span class="mini-barra" style="width:' + Math.max(2, x.visitas / maxP * 100) + '%"></span></td>' +
+            '<td data-etiqueta="Tipo">' + esc(x.tipo) + '</td><td class="num" data-etiqueta="Visitas"><strong>' + num(x.visitas) + '</strong></td><td class="num" data-etiqueta="Visitantes">' + num(x.visitantes) + "</td></tr>";
+        }).join("") + "</tbody></table></div>" : '<p class="ayuda">Solo hay visitas a noticias en este periodo.</p>') +
+      "</div></div></section>";
+  }
+
   /* ---------- Resumen del periodo ---------- */
   function estadResumen(vista, menu) {
     var sel = selectorPeriodo(function () { estadResumen(vista, menu); });
@@ -1018,7 +1034,7 @@
       '<div class="graficos">' +
         '<section class="tarjeta"><h2>De dónde llegan</h2>' + barras(r.origenes, r.actual.visitas) + "</section>" +
         '<section class="tarjeta"><h2>Desde qué aparato</h2>' + barras(r.dispositivos, r.actual.visitas) + "</section>" +
-      "</div>" +
+      "</div>" + seccionPaginas(r.porPagina, r.actual.visitas) +
       '<div class="graficos">' +
       '<section class="tarjeta"><h2>Noticias más leídas</h2>' +
         (r.topNoticias.length ? '<div class="tabla-envoltura"><table><thead><tr><th>Noticia</th><th>Cantón</th><th class="num">Lecturas</th></tr></thead><tbody>' +
@@ -1106,6 +1122,7 @@
             return '<tr><td class="puesto">' + (i + 1) + '</td><td data-etiqueta="">' + enlaceNoticia(n) + '</td><td data-etiqueta="Cantón">' + esc(n.canton) +
               '</td><td data-etiqueta="Publicada">' + esc(fechaCorta(n.publicada_en)) + '</td><td class="num" data-etiqueta="Lecturas">' + num(n.visitas) + "</td></tr>";
           }).join("") + "</tbody></table></div>" : '<p class="ayuda">Todavía nadie abrió una noticia.</p>') + "</section>" +
+        seccionPaginas(r.porPagina, t.visitas) +
         '<div class="graficos">' +
         '<section class="tarjeta"><h2>Lecturas por cantón</h2>' + barras(r.cantones, totalCantones) + "</section>" +
         '<section class="tarjeta"><h2>Lecturas por sección</h2>' + barras(r.secciones, totalSecciones) + "</section>" +

@@ -1,4 +1,6 @@
 import { base } from "./db.js";
+import { config } from "./config.js";
+import { slug } from "./util.js";
 
 const BOTS = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|preview|headless|lighthouse|curl|wget|python|axios|monitor/i;
 
@@ -83,12 +85,39 @@ function serieDias(filas, inicio, fin) {
   return serie;
 }
 
+
+/* Visitas por página: tipo de página y nombre legible de cada ruta */
+const TIPO_RUTA = `CASE WHEN ruta = '/' THEN 'Portada' WHEN ruta LIKE '/noticia/%' THEN 'Noticias' WHEN ruta LIKE '/canton/%' THEN 'Cantones'
+  WHEN ruta LIKE '/seccion/%' THEN 'Secciones' WHEN ruta = '/en-vivo' THEN 'En vivo' WHEN ruta = '/buscar' THEN 'Búsqueda' ELSE 'Otras' END`;
+const FIJAS = { "/": "Portada", "/en-vivo": "En vivo", "/buscar": "Búsqueda" };
+function nombrePagina(ruta) {
+  if (FIJAS[ruta]) return { nombre: FIJAS[ruta], tipo: FIJAS[ruta] };
+  const [, tipo, valor] = ruta.split("/");
+  if (tipo === "canton") {
+    const ct = config.cantones.find((x) => slug(x) === valor);
+    return { nombre: ct === "Provincia" ? "Toda la provincia" : ct || valor, tipo: "Cantón" };
+  }
+  if (tipo === "seccion") return { nombre: config.secciones.find((x) => slug(x) === valor) || valor, tipo: "Sección" };
+  return { nombre: ruta, tipo: "Otra" };
+}
+async function visitasPorPagina(b, inicio, fin) {
+  const filtro = inicio ? "WHERE dia BETWEEN ? AND ?" : "";
+  const p = inicio ? [inicio, fin] : [];
+  const [tipos, paginas] = await Promise.all([
+    b.todos(`SELECT ${TIPO_RUTA} AS nombre, COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas ${filtro}
+      GROUP BY nombre ORDER BY visitas DESC`, ...p),
+    b.todos(`SELECT ruta, COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas
+      ${filtro ? filtro + " AND" : "WHERE"} ruta NOT LIKE '/noticia/%' GROUP BY ruta ORDER BY visitas DESC LIMIT 40`, ...p),
+  ]);
+  return { tipos, paginas: paginas.map((x) => ({ ...x, ...nombrePagina(x.ruta) })) };
+}
+
 export async function resumen(env, consulta = {}) {
   const b = base(env);
   const { inicio, fin, dias, mes, inicioPrevio, finPrevio } = periodo(consulta);
   const totales = "SELECT COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas WHERE dia BETWEEN ? AND ?";
 
-  const [actual, previo, porDia, topNoticias, origenes, dispositivos, anuncios, publicadas, cantones] = await Promise.all([
+  const [actual, previo, porDia, topNoticias, origenes, dispositivos, anuncios, publicadas, cantones, porPagina] = await Promise.all([
     b.uno(totales, inicio, fin),
     b.uno(totales, inicioPrevio, finPrevio),
     b.todos("SELECT dia, COUNT(*) AS visitas, COUNT(DISTINCT visitante) AS visitantes FROM visitas WHERE dia BETWEEN ? AND ? GROUP BY dia", inicio, fin),
@@ -101,10 +130,11 @@ export async function resumen(env, consulta = {}) {
     b.uno(`SELECT COUNT(*) AS n FROM noticias n WHERE n.estado = 'publicada' AND ${DIA_PUB} BETWEEN ? AND ?`, inicio, fin),
     b.todos(`SELECT n.canton AS nombre, COUNT(*) AS visitas FROM visitas v JOIN noticias n ON n.id = v.noticia_id
       WHERE v.dia BETWEEN ? AND ? GROUP BY n.canton ORDER BY visitas DESC`, inicio, fin),
+    visitasPorPagina(b, inicio, fin),
   ]);
 
   return {
-    dias, mes: mes || null, inicio, fin, actual, previo, serie: serieDias(porDia, inicio, fin), topNoticias, origenes, dispositivos, cantones,
+    dias, mes: mes || null, inicio, fin, actual, previo, serie: serieDias(porDia, inicio, fin), topNoticias, origenes, dispositivos, cantones, porPagina,
     anuncios: anuncios.map((a) => ({ ...a, vistas: a.vistas || 0, clics: a.clics || 0 })),
     publicadas: publicadas.n,
   };
@@ -113,7 +143,7 @@ export async function resumen(env, consulta = {}) {
 /** Todo el histórico: totales, mes por mes, récords y lo más leído de siempre */
 export async function historico(env) {
   const b = base(env);
-  const [totales, noticias, meses, publicadasMes, anunciosMes, mejorDia, top, cantones, secciones, origenes] = await Promise.all([
+  const [totales, noticias, meses, publicadasMes, anunciosMes, mejorDia, top, cantones, secciones, origenes, porPagina] = await Promise.all([
     b.uno("SELECT COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes, COUNT(DISTINCT dia) AS dias, MIN(dia) AS desde FROM visitas"),
     b.uno("SELECT COUNT(*) AS publicadas, COALESCE(SUM(vistas), 0) AS lecturas FROM noticias WHERE estado = 'publicada'"),
     b.todos(`SELECT substr(dia, 1, 7) AS mes, COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes,
@@ -126,6 +156,7 @@ export async function historico(env) {
     b.todos("SELECT canton AS nombre, SUM(vistas) AS visitas, COUNT(*) AS noticias FROM noticias WHERE estado = 'publicada' GROUP BY canton ORDER BY visitas DESC"),
     b.todos("SELECT seccion AS nombre, SUM(vistas) AS visitas, COUNT(*) AS noticias FROM noticias WHERE estado = 'publicada' GROUP BY seccion ORDER BY visitas DESC"),
     b.todos("SELECT origen AS nombre, COUNT(*) AS visitas FROM visitas GROUP BY origen ORDER BY visitas DESC LIMIT 8"),
+    visitasPorPagina(b),
   ]);
   const pub = Object.fromEntries(publicadasMes.map((m) => [m.mes, m.n]));
   const ads = Object.fromEntries(anunciosMes.map((m) => [m.mes, m]));
@@ -141,7 +172,7 @@ export async function historico(env) {
   }
   const clics = anunciosMes.reduce((s, m) => s + (m.clics || 0), 0);
   const vistasAnuncios = anunciosMes.reduce((s, m) => s + (m.vistas || 0), 0);
-  return { totales: { ...totales, ...noticias, clics, vistasAnuncios }, meses: lista, mejorDia, top, cantones, secciones, origenes };
+  return { totales: { ...totales, ...noticias, clics, vistasAnuncios }, meses: lista, mejorDia, top, cantones, secciones, origenes, porPagina };
 }
 
 /** Todas las noticias publicadas con sus lecturas en el periodo y de siempre */
