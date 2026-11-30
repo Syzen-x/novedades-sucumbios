@@ -51,17 +51,44 @@ export async function registrarEventoAnuncio(c, anuncioId, tipo) {
 }
 
 const restarDias = (dia, n) => new Date(Date.parse(dia) - n * 864e5).toISOString().slice(0, 10);
+const entreDias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+/* Fecha de publicación en hora de Ecuador (las visitas se guardan con el día de Ecuador) */
+const DIA_PUB = "date(n.publicada_en, '-5 hours')";
+const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const mesAnterior = (m) => {
+  const [a, mm] = m.split("-").map(Number);
+  return mm === 1 ? `${a - 1}-12` : `${a}-${String(mm - 1).padStart(2, "0")}`;
+};
 
-export async function resumen(env, dias = 30) {
+/** Periodo pedido: ?mes=AAAA-MM o ?dias=N, con el periodo anterior de igual largo para comparar */
+function periodo({ dias, mes } = {}) {
+  const fin0 = hoy();
+  if (MES_RE.test(mes || "") && `${mes}-01` <= fin0) {
+    const inicio = `${mes}-01`;
+    const [a, m] = mes.split("-").map(Number);
+    const ultimo = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+    const fin = ultimo < fin0 ? ultimo : fin0;
+    return { mes, inicio, fin, dias: entreDias(inicio, fin), inicioPrevio: `${mesAnterior(mes)}-01`, finPrevio: restarDias(inicio, 1) };
+  }
   dias = Math.min(Math.max(Number(dias) || 30, 1), 365);
+  const inicio = restarDias(fin0, dias - 1);
+  return { inicio, fin: fin0, dias, inicioPrevio: restarDias(inicio, dias), finPrevio: restarDias(inicio, 1) };
+}
+
+/** Días seguidos entre inicio y fin, rellenando con ceros los días sin visitas */
+function serieDias(filas, inicio, fin) {
+  const mapa = Object.fromEntries(filas.map((d) => [d.dia, d]));
+  const serie = [];
+  for (let d = inicio; d <= fin; d = restarDias(d, -1)) serie.push({ dia: d, visitas: mapa[d]?.visitas || 0, visitantes: mapa[d]?.visitantes || 0 });
+  return serie;
+}
+
+export async function resumen(env, consulta = {}) {
   const b = base(env);
-  const fin = hoy();
-  const inicio = restarDias(fin, dias - 1);
-  const inicioPrevio = restarDias(inicio, dias);
-  const finPrevio = restarDias(inicio, 1);
+  const { inicio, fin, dias, mes, inicioPrevio, finPrevio } = periodo(consulta);
   const totales = "SELECT COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas WHERE dia BETWEEN ? AND ?";
 
-  const [actual, previo, porDia, topNoticias, origenes, dispositivos, anuncios, publicadas] = await Promise.all([
+  const [actual, previo, porDia, topNoticias, origenes, dispositivos, anuncios, publicadas, cantones] = await Promise.all([
     b.uno(totales, inicio, fin),
     b.uno(totales, inicioPrevio, finPrevio),
     b.todos("SELECT dia, COUNT(*) AS visitas, COUNT(DISTINCT visitante) AS visitantes FROM visitas WHERE dia BETWEEN ? AND ? GROUP BY dia", inicio, fin),
@@ -71,18 +98,103 @@ export async function resumen(env, dias = 30) {
     b.todos("SELECT dispositivo AS nombre, COUNT(*) AS visitas FROM visitas WHERE dia BETWEEN ? AND ? GROUP BY dispositivo ORDER BY visitas DESC", inicio, fin),
     b.todos(`SELECT a.id, a.nombre, a.espacio, a.tipo, a.activo, SUM(e.tipo = 'vista') AS vistas, SUM(e.tipo = 'clic') AS clics
       FROM anuncios a LEFT JOIN eventos_anuncio e ON e.anuncio_id = a.id AND e.dia BETWEEN ? AND ? GROUP BY a.id ORDER BY vistas DESC`, inicio, fin),
-    b.uno("SELECT COUNT(*) AS n FROM noticias WHERE estado = 'publicada' AND substr(publicada_en,1,10) BETWEEN ? AND ?", inicio, fin),
+    b.uno(`SELECT COUNT(*) AS n FROM noticias n WHERE n.estado = 'publicada' AND ${DIA_PUB} BETWEEN ? AND ?`, inicio, fin),
+    b.todos(`SELECT n.canton AS nombre, COUNT(*) AS visitas FROM visitas v JOIN noticias n ON n.id = v.noticia_id
+      WHERE v.dia BETWEEN ? AND ? GROUP BY n.canton ORDER BY visitas DESC`, inicio, fin),
   ]);
 
-  const mapa = Object.fromEntries(porDia.map((d) => [d.dia, d]));
-  const serie = [];
-  for (let i = 0; i < dias; i++) {
-    const d = restarDias(inicio, -i);
-    serie.push({ dia: d, visitas: mapa[d]?.visitas || 0, visitantes: mapa[d]?.visitantes || 0 });
-  }
   return {
-    dias, inicio, fin, actual, previo, serie, topNoticias, origenes, dispositivos,
+    dias, mes: mes || null, inicio, fin, actual, previo, serie: serieDias(porDia, inicio, fin), topNoticias, origenes, dispositivos, cantones,
     anuncios: anuncios.map((a) => ({ ...a, vistas: a.vistas || 0, clics: a.clics || 0 })),
     publicadas: publicadas.n,
+  };
+}
+
+/** Todo el histórico: totales, mes por mes, récords y lo más leído de siempre */
+export async function historico(env) {
+  const b = base(env);
+  const [totales, noticias, meses, publicadasMes, anunciosMes, mejorDia, top, cantones, secciones, origenes] = await Promise.all([
+    b.uno("SELECT COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes, COUNT(DISTINCT dia) AS dias, MIN(dia) AS desde FROM visitas"),
+    b.uno("SELECT COUNT(*) AS publicadas, COALESCE(SUM(vistas), 0) AS lecturas FROM noticias WHERE estado = 'publicada'"),
+    b.todos(`SELECT substr(dia, 1, 7) AS mes, COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes,
+      SUM(noticia_id IS NOT NULL) AS lecturas, COUNT(DISTINCT dia) AS dias FROM visitas GROUP BY mes ORDER BY mes DESC LIMIT 36`),
+    b.todos(`SELECT substr(${DIA_PUB}, 1, 7) AS mes, COUNT(*) AS n FROM noticias n WHERE n.estado = 'publicada' GROUP BY mes`),
+    b.todos("SELECT substr(dia, 1, 7) AS mes, SUM(tipo = 'vista') AS vistas, SUM(tipo = 'clic') AS clics FROM eventos_anuncio GROUP BY mes"),
+    b.uno("SELECT dia, COUNT(*) AS visitas FROM visitas GROUP BY dia ORDER BY visitas DESC LIMIT 1"),
+    b.todos(`SELECT n.id, n.titulo, n.slug, n.canton, n.publicada_en, n.vistas AS visitas FROM noticias n
+      WHERE n.estado = 'publicada' AND n.vistas > 0 ORDER BY n.vistas DESC LIMIT 10`),
+    b.todos("SELECT canton AS nombre, SUM(vistas) AS visitas, COUNT(*) AS noticias FROM noticias WHERE estado = 'publicada' GROUP BY canton ORDER BY visitas DESC"),
+    b.todos("SELECT seccion AS nombre, SUM(vistas) AS visitas, COUNT(*) AS noticias FROM noticias WHERE estado = 'publicada' GROUP BY seccion ORDER BY visitas DESC"),
+    b.todos("SELECT origen AS nombre, COUNT(*) AS visitas FROM visitas GROUP BY origen ORDER BY visitas DESC LIMIT 8"),
+  ]);
+  const pub = Object.fromEntries(publicadasMes.map((m) => [m.mes, m.n]));
+  const ads = Object.fromEntries(anunciosMes.map((m) => [m.mes, m]));
+  const porMes = Object.fromEntries(meses.map((m) => [m.mes, m]));
+  /* Meses seguidos, del actual hacia atrás, hasta el primero con datos (máximo 36) */
+  const actual = hoy().slice(0, 7);
+  const primero = [totales.desde && totales.desde.slice(0, 7), ...Object.keys(pub).filter((m) => m && m <= actual)].filter(Boolean).sort()[0] || actual;
+  const lista = [];
+  for (let m = actual; m >= primero && lista.length < 36; m = mesAnterior(m)) {
+    const x = porMes[m] || {};
+    lista.push({ mes: m, visitas: x.visitas || 0, visitantes: x.visitantes || 0, lecturas: x.lecturas || 0, dias: x.dias || 0,
+      publicadas: pub[m] || 0, vistasAnuncios: ads[m]?.vistas || 0, clics: ads[m]?.clics || 0 });
+  }
+  const clics = anunciosMes.reduce((s, m) => s + (m.clics || 0), 0);
+  const vistasAnuncios = anunciosMes.reduce((s, m) => s + (m.vistas || 0), 0);
+  return { totales: { ...totales, ...noticias, clics, vistasAnuncios }, meses: lista, mejorDia, top, cantones, secciones, origenes };
+}
+
+/** Todas las noticias publicadas con sus lecturas en el periodo y de siempre */
+export async function rankingNoticias(env, consulta = {}) {
+  const b = base(env);
+  const { inicio, fin, dias, mes } = periodo(consulta);
+  const q = `%${String(consulta.q || "").slice(0, 100).trim()}%`;
+  const pagina = Math.max(1, Number(consulta.pagina) || 1);
+  const porPagina = 30;
+  const ordenes = { periodo: "periodo DESC, n.vistas DESC", total: "n.vistas DESC", recientes: "n.publicada_en DESC" };
+  const orden = ordenes[consulta.orden] ? consulta.orden : "periodo";
+  const [filas, total] = await Promise.all([
+    b.todos(`SELECT n.id, n.titulo, n.slug, n.canton, n.seccion, n.imagen, n.publicada_en, n.vistas AS total,
+        COALESCE(p.visitas, 0) AS periodo, COALESCE(p.visitantes, 0) AS visitantes
+      FROM noticias n LEFT JOIN (SELECT noticia_id, COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas
+        WHERE noticia_id IS NOT NULL AND dia BETWEEN ? AND ? GROUP BY noticia_id) p ON p.noticia_id = n.id
+      WHERE n.estado = 'publicada' AND n.titulo LIKE ? ORDER BY ${ordenes[orden]} LIMIT ? OFFSET ?`,
+      inicio, fin, q, porPagina, (pagina - 1) * porPagina),
+    b.uno("SELECT COUNT(*) AS n FROM noticias WHERE estado = 'publicada' AND titulo LIKE ?", q),
+  ]);
+  return { inicio, fin, dias, mes: mes || null, orden, noticias: filas, total: total.n, pagina, paginas: Math.max(1, Math.ceil(total.n / porPagina)) };
+}
+
+/** Detalle de una noticia: lecturas por día desde que se publicó, de dónde llegaron y cómo le fue frente a las demás */
+export async function detalleNoticia(env, id) {
+  const b = base(env);
+  const n = await b.uno(`SELECT n.id, n.titulo, n.slug, n.canton, n.seccion, n.imagen, n.estado, n.publicada_en, n.vistas, ${DIA_PUB} AS dia_pub,
+      u.nombre AS autor FROM noticias n LEFT JOIN usuarios u ON u.id = n.autor_id WHERE n.id = ?`, id);
+  if (!n) return null;
+  const fin = hoy();
+  /* Desde el día de publicación (o el primer día con lecturas), como máximo los últimos 120 días */
+  const primera = await b.uno("SELECT MIN(dia) AS dia FROM visitas WHERE noticia_id = ?", id);
+  let inicio = [n.dia_pub, primera && primera.dia].filter((d) => d && d <= fin).sort()[0] || fin;
+  const recortado = entreDias(inicio, fin) > 120;
+  if (recortado) inicio = restarDias(fin, 119);
+  const publicada = n.estado === "publicada";
+  const [tot, porDia, origenes, dispositivos, primerDia, semana, puesto, promedio, puestoCanton] = await Promise.all([
+    b.uno("SELECT COUNT(*) AS visitas, COUNT(DISTINCT visitante || dia) AS visitantes FROM visitas WHERE noticia_id = ?", id),
+    b.todos("SELECT dia, COUNT(*) AS visitas, COUNT(DISTINCT visitante) AS visitantes FROM visitas WHERE noticia_id = ? AND dia BETWEEN ? AND ? GROUP BY dia", id, inicio, fin),
+    b.todos("SELECT origen AS nombre, COUNT(*) AS visitas FROM visitas WHERE noticia_id = ? GROUP BY origen ORDER BY visitas DESC LIMIT 8", id),
+    b.todos("SELECT dispositivo AS nombre, COUNT(*) AS visitas FROM visitas WHERE noticia_id = ? GROUP BY dispositivo ORDER BY visitas DESC", id),
+    b.uno("SELECT COUNT(*) AS visitas FROM visitas WHERE noticia_id = ? AND dia = ?", id, n.dia_pub),
+    b.uno("SELECT COUNT(*) AS visitas FROM visitas WHERE noticia_id = ? AND dia BETWEEN ? AND ?", id, n.dia_pub, restarDias(n.dia_pub, -6)),
+    b.uno("SELECT COUNT(*) + 1 AS n, (SELECT COUNT(*) FROM noticias WHERE estado = 'publicada') AS de FROM noticias WHERE estado = 'publicada' AND vistas > ?", n.vistas),
+    b.uno("SELECT AVG(vistas) AS n FROM noticias WHERE estado = 'publicada'"),
+    b.uno(`SELECT COUNT(*) + 1 AS n, (SELECT COUNT(*) FROM noticias WHERE estado = 'publicada' AND canton = ?) AS de
+      FROM noticias WHERE estado = 'publicada' AND canton = ? AND vistas > ?`, n.canton, n.canton, n.vistas),
+  ]);
+  return {
+    noticia: n, visitas: n.vistas, visitantes: tot.visitantes, registradas: tot.visitas,
+    serie: serieDias(porDia, inicio, fin), recortado, origenes, dispositivos,
+    primerDia: primerDia.visitas, primeraSemana: semana.visitas,
+    puesto: publicada ? puesto : null, puestoCanton: publicada ? puestoCanton : null,
+    promedio: Math.round(promedio.n || 0),
   };
 }

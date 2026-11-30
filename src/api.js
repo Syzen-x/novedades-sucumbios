@@ -3,7 +3,7 @@ import { base, slugUnico, ajustes, guardarAjuste } from "./db.js";
 import { config } from "./config.js";
 import { ahoraIso, idYoutube } from "./util.js";
 import { requiere, mismoOrigen, limiteIngreso, iniciarSesion, cerrarSesion, verificarClave, hashClave, validarClave, crearUsuario } from "./auth.js";
-import { resumen, registrarEventoAnuncio } from "./estadisticas.js";
+import { resumen, historico, rankingNoticias, detalleNoticia, registrarEventoAnuncio } from "./estadisticas.js";
 import { TIPOS, MAXIMO, archivosListos, nuevaClave, urlFirmada, borrarArchivo } from "./archivos.js";
 
 export const api = new Hono();
@@ -271,7 +271,14 @@ api.delete("/anuncios/:id", requiere("admin"), async (c) => {
 });
 
 /* ---------------- Estadísticas, usuarios y ajustes (solo admin) ---------------- */
-api.get("/estadisticas", requiere("admin"), async (c) => c.json(await resumen(c.env, c.req.query("dias"))));
+api.get("/estadisticas", requiere("admin"), async (c) => c.json(await resumen(c.env, c.req.query())));
+api.get("/estadisticas/historico", requiere("admin"), async (c) => c.json(await historico(c.env)));
+/* Por noticia: también para editores, que así ven cómo les fue a sus notas */
+api.get("/estadisticas/noticias", requiere(), async (c) => c.json(await rankingNoticias(c.env, c.req.query())));
+api.get("/estadisticas/noticias/:id", requiere(), async (c) => {
+  const r = await detalleNoticia(c.env, Number(c.req.param("id")));
+  return r ? c.json(r) : error(c, 404, "Esa noticia ya no existe.");
+});
 
 const COLUMNAS_USUARIO = "id, usuario, nombre, rol, creado_en";
 api.get("/usuarios", requiere("admin"), async (c) => c.json(await base(c.env).todos(`SELECT ${COLUMNAS_USUARIO} FROM usuarios ORDER BY id`)));

@@ -237,11 +237,11 @@
     p.textContent = texto;
   }
 
-  function inicioSegunRol() { return usuario && usuario.rol === "admin" ? "#/resumen" : "#/noticias"; }
+  function inicioSegunRol() { return usuario && usuario.rol === "admin" ? "#/estadisticas" : "#/noticias"; }
 
   /* ================= Marco (menú + contenido) ================= */
   var SECCIONES = [
-    { ruta: "resumen", nombre: "Resumen", icono: "resumen", rol: "admin" },
+    { ruta: "estadisticas", nombre: "Estadísticas", icono: "resumen" },
     { ruta: "noticias", nombre: "Noticias", icono: "noticias" },
     { ruta: "vivo", nombre: "En vivo", icono: "vivo" },
     { ruta: "anuncios", nombre: "Anuncios", icono: "anuncios", rol: "admin" },
@@ -307,6 +307,7 @@
 
   function enrutar() {
     var partes = (location.hash.replace(/^#\/?/, "").split("?")[0] || "").split("/").filter(Boolean);
+    if (partes[0] === "resumen") { location.replace("#/estadisticas"); return; }
     var seccion = SECCIONES.filter(function (s) { return s.ruta === partes[0]; })[0];
     if (!seccion || !puede(seccion)) {
       location.replace(inicioSegunRol());
@@ -320,7 +321,7 @@
     var vista = $("#vista");
     vista.innerHTML = '<p class="cargando">Cargando…</p>';
     document.title = seccion.nombre + " · Panel Novedades Sucumbíos";
-    var vistas = { resumen: vistaResumen, noticias: vistaNoticias, vivo: vistaVivo, anuncios: vistaAnuncios, usuarios: vistaUsuarios, ajustes: vistaAjustes, cuenta: vistaCuenta };
+    var vistas = { estadisticas: vistaEstadisticas, noticias: vistaNoticias, vivo: vistaVivo, anuncios: vistaAnuncios, usuarios: vistaUsuarios, ajustes: vistaAjustes, cuenta: vistaCuenta };
     vistas[seccion.ruta](vista, partes.slice(1));
     window.scrollTo(0, 0);
   }
@@ -399,7 +400,7 @@
 
     vista.innerHTML =
       '<div class="cabeza"><div><h1>' + (id ? "Editar noticia" : "Nueva noticia") + "</h1>" +
-      "<p>" + (id ? (n.estado === "publicada" ? "Publicada el " + esc(fechaCorta(n.publicada_en)) + " · " + num(n.vistas) + " vistas" : "Borrador sin publicar") : "Completa los datos y publica.") + "</p></div>" +
+      "<p>" + (id ? (n.estado === "publicada" ? "Publicada el " + esc(fechaCorta(n.publicada_en)) + " · " + num(n.vistas) + ' vistas · <a href="#/estadisticas/noticias/' + id + '">Ver estadísticas</a>' : "Borrador sin publicar") : "Completa los datos y publica.") + "</p></div>" +
       '<div class="cabeza-acciones"><a class="btn btn--texto" href="#/noticias">Volver a la lista</a></div></div>' +
       '<form id="form-noticia" class="editor" novalidate>' +
       '<div class="pila">' +
@@ -884,40 +885,122 @@
       });
   }
 
-  /* ================= Resumen / estadísticas ================= */
-  var diasResumen = 30;
-  function vistaResumen(vista) {
-    vista.innerHTML =
-      '<div class="cabeza"><div><h1>Resumen</h1><p>Visitas de la web y rendimiento de los anuncios. No se cuentan tus propias visitas mientras tengas la sesión abierta.</p></div>' +
-      '<div class="periodo" role="group" aria-label="Periodo">' + [7, 30, 90].map(function (d) {
-        return '<button type="button" data-dias="' + d + '" aria-pressed="' + (d === diasResumen) + '">' + d + " días</button>";
-      }).join("") + "</div></div>" +
-      '<div id="resumen" class="pila"><p class="cargando">Cargando…</p></div>';
-    $$(".periodo button", vista).forEach(function (b) {
-      b.addEventListener("click", function () { diasResumen = Number(b.dataset.dias); vistaResumen(vista); });
-    });
-    api("GET", "/estadisticas?dias=" + diasResumen).then(pintarResumen).catch(function (e) {
-      $("#resumen").innerHTML = '<div class="vacio"><strong>No se pudieron cargar las estadísticas</strong>' + esc(e.message) + "</div>";
-    });
+  /* ================= Estadísticas ================= */
+  var periodoEstad = { dias: 30, mes: "" };
+  function consultaPeriodo() { return periodoEstad.mes ? "mes=" + periodoEstad.mes : "dias=" + periodoEstad.dias; }
+  function nombreMes(m, corto) {
+    var t = new Date(m + "-15T12:00:00").toLocaleDateString("es-EC", corto ? { month: "short", year: "2-digit" } : { month: "long", year: "numeric" });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function mesesRecientes(n) {
+    var hoy = new Date(), lista = [];
+    for (var i = 0; i < n; i++) {
+      var d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 15);
+      lista.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+    }
+    return lista;
+  }
+  function textoPeriodo() { return periodoEstad.mes ? nombreMes(periodoEstad.mes) : "Últimos " + periodoEstad.dias + " días"; }
+  function fechaLarga(iso) {
+    return new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("es-EC", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Guayaquil" });
   }
 
+  /** Selector de periodo (7/30/90 días o un mes); al cambiar vuelve a pintar la vista */
+  function selectorPeriodo(alCambiar) {
+    var meses = mesesRecientes(12);
+    var html = '<div class="selector-periodo"><div class="periodo" role="group" aria-label="Periodo">' + [7, 30, 90].map(function (d) {
+      return '<button type="button" data-dias="' + d + '" aria-pressed="' + (!periodoEstad.mes && d === periodoEstad.dias) + '">' + d + " días</button>";
+    }).join("") + "</div>" +
+      '<select class="elegir-mes' + (periodoEstad.mes ? " activo" : "") + '" aria-label="Ver un mes"><option value="">Elegir mes…</option>' + meses.map(function (m) {
+        return '<option value="' + m + '"' + (m === periodoEstad.mes ? " selected" : "") + ">" + nombreMes(m) + "</option>";
+      }).join("") + "</select></div>";
+    return {
+      html: html,
+      conectar: function (raiz) {
+        $$(".periodo button", raiz).forEach(function (b) {
+          b.addEventListener("click", function () { periodoEstad = { dias: Number(b.dataset.dias), mes: "" }; alCambiar(); });
+        });
+        $(".elegir-mes", raiz).addEventListener("change", function () {
+          if (this.value) { periodoEstad = { dias: periodoEstad.dias, mes: this.value }; alCambiar(); }
+        });
+      },
+    };
+  }
+
+  var PESTANAS_ESTAD = [
+    { ruta: "", nombre: "Resumen", rol: "admin" },
+    { ruta: "meses", nombre: "Mes a mes", rol: "admin" },
+    { ruta: "noticias", nombre: "Por noticia" },
+    { ruta: "historico", nombre: "Histórico", rol: "admin" },
+  ];
+
+  function vistaEstadisticas(vista, partes) {
+    var esAdmin = usuario.rol === "admin";
+    var params = new URLSearchParams(location.hash.split("?")[1] || "");
+    if (params.get("mes")) periodoEstad = { dias: periodoEstad.dias, mes: params.get("mes") };
+    var tab = partes[0] || (esAdmin ? "" : "noticias");
+    if (!esAdmin && tab !== "noticias") tab = "noticias";
+    var pestanas = PESTANAS_ESTAD.filter(puede);
+    var menu = pestanas.length > 1 ? '<nav class="pestanas pestanas--estad" aria-label="Tipo de estadística">' + pestanas.map(function (p) {
+      return '<a href="#/estadisticas' + (p.ruta ? "/" + p.ruta : "") + '"' + (p.ruta === tab ? ' aria-current="page"' : "") + ">" + p.nombre + "</a>";
+    }).join("") + "</nav>" : "";
+    if (tab === "noticias" && partes[1]) return detalleEstadNoticia(vista, Number(partes[1]), menu);
+    var vistas = { "": estadResumen, meses: estadMeses, noticias: estadNoticias, historico: estadHistorico };
+    (vistas[tab] || estadResumen)(vista, menu, params);
+  }
+
+  function cabezaEstad(titulo, texto, derecha) {
+    return '<div class="cabeza"><div><h1>' + titulo + "</h1><p>" + texto + "</p></div>" + (derecha ? '<div class="cabeza-acciones">' + derecha + "</div>" : "") + "</div>";
+  }
+  function errorEstad(cont, e) {
+    cont.innerHTML = '<div class="vacio"><strong>No se pudieron cargar las estadísticas</strong>' + esc(e.message) + "</div>";
+  }
+  function barras(lista, total, clave) {
+    clave = clave || "visitas";
+    if (!lista.length) return '<p class="ayuda">Sin datos todavía.</p>';
+    var max = Math.max.apply(null, lista.map(function (o) { return o[clave] || 0; }).concat([1]));
+    return '<div class="barras">' + lista.map(function (o) {
+      var v = o[clave] || 0, p = total ? Math.round(v / total * 100) : 0;
+      return '<div class="barra" title="' + esc(o.nombre) + ": " + num(v) + " (" + p + '%)"><span class="nombre">' + esc(o.nombre || "—") + "</span>" +
+        '<span class="pista"><span class="relleno" style="display:block;width:' + Math.max(1, v / max * 100) + '%"></span></span>' +
+        '<span class="valor">' + num(v) + "<small>" + p + "%</small></span></div>";
+    }).join("") + "</div>";
+  }
+  function suma(lista, clave) { return lista.reduce(function (s, o) { return s + (o[clave] || 0); }, 0); }
   function variacion(actual, previo) {
+    var frente = periodoEstad.mes ? "frente al mes anterior" : "frente a los " + periodoEstad.dias + " días anteriores";
     if (!previo && !actual) return "Sin datos del periodo anterior";
     if (!previo) return "Sin visitas en el periodo anterior";
     var p = Math.round((actual - previo) / previo * 100);
-    return '<span class="' + (p >= 0 ? "sube" : "baja") + '">' + (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "%</span> frente a los " + diasResumen + " días anteriores";
+    return '<span class="' + (p >= 0 ? "sube" : "baja") + '">' + (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "%</span> " + frente;
+  }
+  function kpi(nombre, valor, detalle) {
+    return '<div class="kpi"><span>' + nombre + "</span><strong>" + valor + "</strong><small>" + (detalle || "") + "</small></div>";
+  }
+  function enlaceNoticia(n) {
+    return '<a href="#/estadisticas/noticias/' + n.id + '">' + esc(n.titulo) + "</a>";
+  }
+
+  /* ---------- Resumen del periodo ---------- */
+  function estadResumen(vista, menu) {
+    var sel = selectorPeriodo(function () { estadResumen(vista, menu); });
+    vista.innerHTML = cabezaEstad("Estadísticas", "Visitas de la web y rendimiento de los anuncios. No se cuentan tus propias visitas mientras tengas la sesión abierta.", sel.html) +
+      menu + '<div id="resumen" class="pila"><p class="cargando">Cargando…</p></div>';
+    sel.conectar(vista);
+    api("GET", "/estadisticas?" + consultaPeriodo()).then(pintarResumen).catch(function (e) { errorEstad($("#resumen"), e); });
   }
 
   function pintarResumen(r) {
     var cont = $("#resumen");
-    var clics = r.anuncios.reduce(function (s, a) { return s + a.clics; }, 0);
-    var vistasAd = r.anuncios.reduce(function (s, a) { return s + a.vistas; }, 0);
+    var clics = suma(r.anuncios, "clics"), vistasAd = suma(r.anuncios, "vistas");
+    var lecturas = suma(r.cantones, "visitas");
     var kpis =
+      '<p class="periodo-texto">' + esc(textoPeriodo()) + " · del " + esc(fechaLarga(r.inicio)) + " al " + esc(fechaLarga(r.fin)) + "</p>" +
       '<div class="kpis">' +
-      '<div class="kpi"><span>Visitas</span><strong>' + num(r.actual.visitas) + "</strong><small>" + variacion(r.actual.visitas, r.previo.visitas) + "</small></div>" +
-      '<div class="kpi"><span>Visitantes</span><strong>' + num(r.actual.visitantes) + "</strong><small>" + variacion(r.actual.visitantes, r.previo.visitantes) + "</small></div>" +
-      '<div class="kpi"><span>Noticias publicadas</span><strong>' + num(r.publicadas) + "</strong><small>en los últimos " + r.dias + " días</small></div>" +
-      '<div class="kpi"><span>Clics en anuncios</span><strong>' + num(clics) + "</strong><small>" + (vistasAd ? "de " + num(vistasAd) + " vistas · " + pct(clics, vistasAd) + " de clics" : "Aún sin vistas de anuncios") + "</small></div>" +
+      kpi("Visitas", num(r.actual.visitas), variacion(r.actual.visitas, r.previo.visitas)) +
+      kpi("Visitantes", num(r.actual.visitantes), variacion(r.actual.visitantes, r.previo.visitantes)) +
+      kpi("Noticias publicadas", num(r.publicadas), (lecturas ? num(lecturas) + " lecturas de noticias" : "en este periodo")) +
+      kpi("Clics en anuncios", num(clics), vistasAd ? "de " + num(vistasAd) + " vistas · " + pct(clics, vistasAd) + " de clics" : "Aún sin vistas de anuncios") +
       "</div>";
 
     if (!r.actual.visitas) {
@@ -927,39 +1010,31 @@
       return;
     }
 
-    var maxOrigen = Math.max.apply(null, r.origenes.map(function (o) { return o.visitas; }).concat([1]));
-    var maxDisp = Math.max.apply(null, r.dispositivos.map(function (o) { return o.visitas; }).concat([1]));
-    function barras(lista, max, total) {
-      return '<div class="barras">' + lista.map(function (o) {
-        var pct = total ? Math.round(o.visitas / total * 100) : 0;
-        return '<div class="barra" title="' + esc(o.nombre) + ": " + num(o.visitas) + " visitas (" + pct + '%)"><span class="nombre">' + esc(o.nombre) + "</span>" +
-          '<span class="pista"><span class="relleno" style="display:block;width:' + Math.max(1, o.visitas / max * 100) + '%"></span></span>' +
-          '<span class="valor">' + num(o.visitas) + "<small>" + pct + "%</small></span></div>";
-      }).join("") + "</div>";
-    }
-
     cont.innerHTML = kpis +
       '<section class="tarjeta"><h2>Visitas por día</h2>' +
       '<div class="leyenda"><span><i style="background:var(--serie-1)"></i>Visitas</span><span><i style="background:var(--serie-2)"></i>Visitantes</span>' +
       '<button class="btn btn--chico btn--texto derecha ver-tabla" type="button" id="ver-tabla" aria-expanded="false">Ver como tabla</button></div>' +
       '<div class="grafico" id="grafico-dias"></div><div id="tabla-dias" hidden></div></section>' +
       '<div class="graficos">' +
-        '<section class="tarjeta"><h2>De dónde llegan</h2>' + barras(r.origenes, maxOrigen, r.actual.visitas) + "</section>" +
-        '<section class="tarjeta"><h2>Desde qué aparato</h2>' + barras(r.dispositivos, maxDisp, r.actual.visitas) + "</section>" +
+        '<section class="tarjeta"><h2>De dónde llegan</h2>' + barras(r.origenes, r.actual.visitas) + "</section>" +
+        '<section class="tarjeta"><h2>Desde qué aparato</h2>' + barras(r.dispositivos, r.actual.visitas) + "</section>" +
       "</div>" +
+      '<div class="graficos">' +
       '<section class="tarjeta"><h2>Noticias más leídas</h2>' +
-        (r.topNoticias.length ? '<div class="tabla-envoltura"><table><thead><tr><th>Noticia</th><th>Cantón</th><th class="num">Visitas</th></tr></thead><tbody>' +
+        (r.topNoticias.length ? '<div class="tabla-envoltura"><table><thead><tr><th>Noticia</th><th>Cantón</th><th class="num">Lecturas</th></tr></thead><tbody>' +
           r.topNoticias.map(function (n) {
-            return '<tr><td><a href="/noticia/' + esc(n.slug) + '" target="_blank" rel="noopener">' + esc(n.titulo) + "</a></td><td>" + esc(n.canton) + '</td><td class="num">' + num(n.visitas) + "</td></tr>";
-          }).join("") + "</tbody></table></div>"
+            return "<tr><td>" + enlaceNoticia(n) + '</td><td data-etiqueta="Cantón">' + esc(n.canton) + '</td><td class="num" data-etiqueta="Lecturas">' + num(n.visitas) + "</td></tr>";
+          }).join("") + '</tbody></table></div><p class="ayuda"><a href="#/estadisticas/noticias">Ver todas las noticias →</a></p>'
           : '<p class="ayuda">Aún nadie abrió una noticia en este periodo; solo hay visitas a la portada.</p>') +
-      "</section>" + tablaAnuncios(r);
+      "</section>" +
+      '<section class="tarjeta"><h2>Lecturas por cantón</h2>' + barras(r.cantones, lecturas) + "</section>" +
+      "</div>" + tablaAnuncios(r);
 
     graficoLineas($("#grafico-dias"), r.serie);
     var tabla = $("#tabla-dias");
     tabla.innerHTML = '<div class="tabla-envoltura"><table><thead><tr><th>Día</th><th class="num">Visitas</th><th class="num">Visitantes</th></tr></thead><tbody>' +
       r.serie.slice().reverse().map(function (d) {
-        return "<tr><td>" + esc(diaLargo(d.dia)) + '</td><td class="num">' + num(d.visitas) + '</td><td class="num">' + num(d.visitantes) + "</td></tr>";
+        return "<tr><td>" + esc(diaLargo(d.dia)) + '</td><td class="num" data-etiqueta="Visitas">' + num(d.visitas) + '</td><td class="num" data-etiqueta="Visitantes">' + num(d.visitantes) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
     $("#ver-tabla").addEventListener("click", function () {
       var ver = tabla.hidden;
@@ -968,6 +1043,220 @@
       this.textContent = ver ? "Ver como gráfico" : "Ver como tabla";
       this.setAttribute("aria-expanded", ver ? "true" : "false");
     });
+  }
+
+  /* ---------- Mes a mes ---------- */
+  function estadMeses(vista, menu) {
+    vista.innerHTML = cabezaEstad("Estadísticas", "Cómo le fue a la web cada mes. Toca un mes para ver su detalle día por día.") +
+      menu + '<div id="meses" class="pila"><p class="cargando">Cargando…</p></div>';
+    api("GET", "/estadisticas/historico").then(function (r) {
+      var cont = $("#meses");
+      var meses = r.meses;
+      var actual = meses[0], anterior = meses[1];
+      var mejor = meses.slice().sort(function (a, b) { return b.visitas - a.visitas; })[0];
+      function cambio(a, b) {
+        if (!b) return "";
+        var p = Math.round((a - b) / b * 100);
+        return '<span class="' + (p >= 0 ? "sube" : "baja") + '">' + (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "%</span> frente a " + nombreMes(anterior.mes).split(" ")[0].toLowerCase();
+      }
+      cont.innerHTML =
+        '<div class="kpis">' +
+        kpi("Visitas este mes", num(actual.visitas), anterior ? cambio(actual.visitas, anterior.visitas) || "Sin visitas el mes anterior" : nombreMes(actual.mes)) +
+        kpi("Lecturas de noticias", num(actual.lecturas), anterior ? cambio(actual.lecturas, anterior.lecturas) || "Sin lecturas el mes anterior" : "") +
+        kpi("Noticias publicadas", num(actual.publicadas), anterior ? num(anterior.publicadas) + " el mes anterior" : "") +
+        kpi("Mejor mes", mejor && mejor.visitas ? nombreMes(mejor.mes, true) : "—", mejor && mejor.visitas ? num(mejor.visitas) + " visitas" : "Aún sin visitas") +
+        "</div>" +
+        '<section class="tarjeta"><h2>Visitas por mes</h2><div class="leyenda"><span><i style="background:var(--serie-1)"></i>Visitas</span><span><i style="background:var(--serie-2)"></i>Lecturas de noticias</span></div>' +
+        '<div class="grafico" id="grafico-meses"></div></section>' +
+        '<section class="tarjeta"><h2>Detalle por mes</h2><p class="sub">Visitantes: personas distintas cada día, sumadas en el mes. Lecturas: veces que se abrió una noticia.</p>' +
+        '<div class="tabla-envoltura"><table><thead><tr><th>Mes</th><th class="num">Visitas</th><th class="num">Visitantes</th><th class="num">Lecturas</th><th class="num">Publicadas</th><th class="num">Clics en anuncios</th><th class="num">Promedio diario</th></tr></thead><tbody>' +
+        meses.map(function (m) {
+          return '<tr><td><a href="#/estadisticas?mes=' + m.mes + '">' + esc(nombreMes(m.mes)) + "</a></td>" +
+            '<td class="num" data-etiqueta="Visitas">' + num(m.visitas) + '</td><td class="num" data-etiqueta="Visitantes">' + num(m.visitantes) +
+            '</td><td class="num" data-etiqueta="Lecturas">' + num(m.lecturas) + '</td><td class="num" data-etiqueta="Publicadas">' + num(m.publicadas) +
+            '</td><td class="num" data-etiqueta="Clics en anuncios">' + num(m.clics) + '</td><td class="num" data-etiqueta="Promedio diario">' + (m.dias ? num(Math.round(m.visitas / m.dias)) : "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div></section>";
+      graficoMeses($("#grafico-meses"), meses.slice(0, 12).reverse());
+    }).catch(function (e) { errorEstad($("#meses"), e); });
+  }
+
+  /* ---------- Histórico global ---------- */
+  function estadHistorico(vista, menu) {
+    vista.innerHTML = cabezaEstad("Estadísticas", "Todo desde que la web empezó a contar visitas.") +
+      menu + '<div id="historico" class="pila"><p class="cargando">Cargando…</p></div>';
+    api("GET", "/estadisticas/historico").then(function (r) {
+      var t = r.totales;
+      var totalCantones = suma(r.cantones, "visitas"), totalSecciones = suma(r.secciones, "visitas");
+      $("#historico").innerHTML =
+        (t.desde ? '<p class="periodo-texto">Contando desde el ' + esc(fechaLarga(t.desde)) + " · " + num(t.dias) + " días con visitas</p>" : "") +
+        '<div class="kpis">' +
+        kpi("Visitas en total", num(t.visitas), t.dias ? num(Math.round(t.visitas / t.dias)) + " al día en promedio" : "Aún sin visitas") +
+        kpi("Lecturas de noticias", num(t.lecturas), t.publicadas ? num(Math.round(t.lecturas / t.publicadas)) + " por noticia en promedio" : "") +
+        kpi("Noticias publicadas", num(t.publicadas), "en la web") +
+        kpi("Mejor día", r.mejorDia ? esc(diaCorto(r.mejorDia.dia)) : "—", r.mejorDia ? num(r.mejorDia.visitas) + " visitas · " + esc(new Date(r.mejorDia.dia + "T12:00:00").getFullYear()) : "") +
+        "</div>" +
+        '<div class="kpis kpis--tres">' +
+        kpi("Visitantes (suma diaria)", num(t.visitantes), "personas distintas cada día") +
+        kpi("Vistas de anuncios", num(t.vistasAnuncios), "veces que apareció un anuncio") +
+        kpi("Clics en anuncios", num(t.clics), t.vistasAnuncios ? pct(t.clics, t.vistasAnuncios) + " de clics" : "") +
+        "</div>" +
+        '<section class="tarjeta"><h2>Las 10 noticias más leídas de siempre</h2>' +
+        (r.top.length ? '<div class="tabla-envoltura"><table><thead><tr><th>#</th><th>Noticia</th><th>Cantón</th><th>Publicada</th><th class="num">Lecturas</th></tr></thead><tbody>' +
+          r.top.map(function (n, i) {
+            return '<tr><td class="puesto">' + (i + 1) + '</td><td data-etiqueta="">' + enlaceNoticia(n) + '</td><td data-etiqueta="Cantón">' + esc(n.canton) +
+              '</td><td data-etiqueta="Publicada">' + esc(fechaCorta(n.publicada_en)) + '</td><td class="num" data-etiqueta="Lecturas">' + num(n.visitas) + "</td></tr>";
+          }).join("") + "</tbody></table></div>" : '<p class="ayuda">Todavía nadie abrió una noticia.</p>') + "</section>" +
+        '<div class="graficos">' +
+        '<section class="tarjeta"><h2>Lecturas por cantón</h2>' + barras(r.cantones, totalCantones) + "</section>" +
+        '<section class="tarjeta"><h2>Lecturas por sección</h2>' + barras(r.secciones, totalSecciones) + "</section>" +
+        "</div>" +
+        '<section class="tarjeta"><h2>De dónde llegan</h2>' + barras(r.origenes, t.visitas) + "</section>";
+    }).catch(function (e) { errorEstad($("#historico"), e); });
+  }
+
+  /* ---------- Ranking de noticias ---------- */
+  function estadNoticias(vista, menu, params) {
+    var q = params.get("q") || "", orden = params.get("orden") || "periodo", pagina = Number(params.get("pagina")) || 1;
+    var sel = selectorPeriodo(function () { estadNoticias(vista, menu, params); });
+    vista.innerHTML = cabezaEstad("Estadísticas", "Lecturas de cada noticia publicada. Toca una para ver su detalle.", sel.html) + menu +
+      '<form class="filtros" id="buscar-estad" role="search"><input type="search" name="q" placeholder="Buscar por título" value="' + esc(q) + '" aria-label="Buscar noticias por título">' +
+      '<select name="orden" aria-label="Ordenar">' + [["periodo", "Más leídas en el periodo"], ["total", "Más leídas de siempre"], ["recientes", "Más recientes"]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === orden ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("") + '</select><button class="btn" type="submit">Ver</button></form>' +
+      '<div class="tarjeta" id="ranking"><p class="cargando">Cargando…</p></div><div class="paginacion" id="paginas"></div>';
+    sel.conectar(vista);
+    var form = $("#buscar-estad");
+    function ir(p) {
+      var u = new URLSearchParams();
+      if (form.q.value.trim()) u.set("q", form.q.value.trim());
+      if (form.orden.value !== "periodo") u.set("orden", form.orden.value);
+      if (p > 1) u.set("pagina", p);
+      location.hash = "#/estadisticas/noticias" + (u.toString() ? "?" + u : "");
+    }
+    form.addEventListener("submit", function (e) { e.preventDefault(); ir(1); });
+    form.orden.addEventListener("change", function () { ir(1); });
+
+    api("GET", "/estadisticas/noticias?" + consultaPeriodo() + "&orden=" + orden + "&pagina=" + pagina + "&q=" + encodeURIComponent(q)).then(function (r) {
+      var cont = $("#ranking");
+      if (!r.noticias.length) {
+        cont.innerHTML = '<div class="vacio"><strong>' + (q ? "No hay noticias con «" + esc(q) + "»" : "Todavía no hay noticias publicadas") + "</strong></div>";
+        return;
+      }
+      var etiqueta = periodoEstad.mes ? nombreMes(periodoEstad.mes) : periodoEstad.dias + " días";
+      var max = Math.max.apply(null, r.noticias.map(function (n) { return n.periodo; }).concat([1]));
+      cont.innerHTML = '<div class="tabla-envoltura"><table class="ranking"><thead><tr><th>#</th><th>Noticia</th><th>Publicada</th><th class="num">' + esc(etiqueta) +
+        '</th><th class="num">Lectores</th><th class="num">De siempre</th></tr></thead><tbody>' +
+        r.noticias.map(function (n, i) {
+          return '<tr><td class="puesto">' + ((r.pagina - 1) * 30 + i + 1) + '</td><td data-etiqueta="">' + enlaceNoticia(n) +
+            '<small class="meta-fila">' + esc((n.seccion && n.seccion !== "Actualidad" ? n.seccion + " · " : "") + n.canton) + "</small>" +
+            (orden !== "recientes" && n.periodo ? '<span class="mini-barra" style="width:' + Math.max(2, n.periodo / max * 100) + '%"></span>' : "") + "</td>" +
+            '<td data-etiqueta="Publicada">' + esc(fechaCorta(n.publicada_en)) + "</td>" +
+            '<td class="num" data-etiqueta="' + esc(etiqueta) + '"><strong>' + num(n.periodo) + "</strong></td>" +
+            '<td class="num" data-etiqueta="Lectores">' + num(n.visitantes) + "</td>" +
+            '<td class="num" data-etiqueta="De siempre">' + num(n.total) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+      if (r.paginas > 1) {
+        var pag = $("#paginas");
+        pag.innerHTML = (r.pagina > 1 ? '<button class="btn btn--chico" type="button" data-p="' + (r.pagina - 1) + '">Anterior</button>' : "") +
+          "<span>Página " + r.pagina + " de " + r.paginas + " · " + num(r.total) + " noticias</span>" +
+          (r.pagina < r.paginas ? '<button class="btn btn--chico" type="button" data-p="' + (r.pagina + 1) + '">Siguiente</button>' : "");
+        $$("[data-p]", pag).forEach(function (b) { b.addEventListener("click", function () { ir(Number(b.dataset.p)); }); });
+      }
+    }).catch(function (e) { errorEstad($("#ranking"), e); });
+  }
+
+  /* ---------- Detalle de una noticia ---------- */
+  function detalleEstadNoticia(vista, id, menu) {
+    vista.innerHTML = menu + '<div id="detalle-estad" class="pila"><p class="cargando">Cargando…</p></div>';
+    api("GET", "/estadisticas/noticias/" + id).then(function (r) {
+      var n = r.noticia;
+      document.title = "Estadísticas: " + n.titulo + " · Panel Novedades Sucumbíos";
+      var veces = r.promedio ? r.visitas / r.promedio : 0;
+      var comparado = !r.promedio ? "" : veces >= 1.05
+        ? '<span class="sube">' + veces.toLocaleString("es-EC", { maximumFractionDigits: 1 }) + " veces</span> el promedio (" + num(r.promedio) + ")"
+        : veces <= 0.95 ? '<span class="baja">Por debajo</span> del promedio (' + num(r.promedio) + ")" : "En el promedio (" + num(r.promedio) + ")";
+      var lecturasSerie = suma(r.serie, "visitas");
+      $("#detalle-estad").innerHTML =
+        '<div class="cabeza cabeza--noticia"><div>' +
+          '<a class="volver" href="#/estadisticas/noticias">← Todas las noticias</a>' +
+          "<h1>" + esc(n.titulo) + "</h1><p>" + esc((n.seccion && n.seccion !== "Actualidad" ? n.seccion + " · " : "") + n.canton) +
+          (n.estado === "publicada" ? " · Publicada el " + esc(fechaLarga(n.publicada_en)) : " · Borrador sin publicar") + (n.autor ? " · por " + esc(n.autor) : "") + "</p></div>" +
+          '<div class="cabeza-acciones">' + (n.estado === "publicada" ? '<a class="btn" href="/noticia/' + esc(n.slug) + '" target="_blank" rel="noopener">Ver en la web</a>' : "") +
+          '<a class="btn" href="#/noticias/' + n.id + '">Editar</a></div></div>' +
+        '<div class="kpis">' +
+        kpi("Lecturas", num(r.visitas), comparado) +
+        kpi("Lectores", num(r.visitantes), "personas distintas cada día") +
+        kpi("El día que salió", num(r.primerDia), r.visitas ? pct(r.primerDia, r.visitas) + " de sus lecturas" : "") +
+        kpi("Primera semana", num(r.primeraSemana), r.visitas ? pct(r.primeraSemana, r.visitas) + " de sus lecturas" : "") +
+        "</div>" +
+        (r.puesto ? '<div class="puestos"><div><strong>#' + num(r.puesto.n) + "</strong> de " + num(r.puesto.de) + " noticias de la web</div>" +
+          "<div><strong>#" + num(r.puestoCanton.n) + "</strong> de " + num(r.puestoCanton.de) + " noticias de " + esc(n.canton) + "</div></div>" : "") +
+        (r.visitas
+          ? '<section class="tarjeta"><h2>Lecturas por día</h2><div class="leyenda"><span><i style="background:var(--serie-1)"></i>Lecturas</span><span><i style="background:var(--serie-2)"></i>Lectores</span>' +
+            (r.recortado ? '<span class="derecha ayuda">Últimos 120 días</span>' : "") + "</div>" +
+            (lecturasSerie ? '<div class="grafico" id="grafico-noticia"></div>' : '<p class="ayuda">Sin lecturas en los últimos 120 días.</p>') + "</section>" +
+            '<div class="graficos">' +
+            '<section class="tarjeta"><h2>De dónde llegaron</h2>' + barras(r.origenes, r.registradas) + "</section>" +
+            '<section class="tarjeta"><h2>Desde qué aparato</h2>' + barras(r.dispositivos, r.registradas) + "</section></div>"
+          : '<div class="tarjeta vacio"><strong>Todavía nadie abrió esta noticia</strong>Compártela en Facebook o Telegram para que empiece a sumar lecturas.</div>');
+      if (lecturasSerie) graficoLineas($("#grafico-noticia"), r.serie, { visitas: "Lecturas", visitantes: "Lectores" });
+    }).catch(function (e) {
+      $("#detalle-estad").innerHTML = '<div class="vacio"><strong>No se pudo abrir la estadística</strong>' + esc(e.message) + '<br><a class="btn" href="#/estadisticas/noticias">Volver</a></div>';
+    });
+  }
+
+  /** Barras verticales por mes: visitas (barra ancha) y lecturas (barra interna) */
+  function graficoMeses(cont, meses) {
+    function dibujar() {
+      var ancho = Math.max(300, cont.clientWidth || 600);
+      var alto = ancho < 600 ? 220 : 260;
+      var m = { arriba: 16, derecha: 10, abajo: 28, izquierda: 44 };
+      var w = ancho - m.izquierda - m.derecha, h = alto - m.arriba - m.abajo;
+      var max = Math.max.apply(null, meses.map(function (d) { return d.visitas; }).concat([1]));
+      var paso = Math.pow(10, Math.floor(Math.log10(max)));
+      var techo = Math.ceil(max / paso) * paso;
+      var n = meses.length, banda = w / Math.max(n, 1), bw = Math.min(46, banda * 0.66);
+      function y(v) { return m.arriba + h - v / techo * h; }
+      var g = "";
+      for (var k = 0; k <= 4; k++) {
+        var v = techo / 4 * k, yy = y(v);
+        g += '<line class="' + (k === 0 ? "base" : "rejilla") + '" x1="' + m.izquierda + '" x2="' + (m.izquierda + w) + '" y1="' + yy + '" y2="' + yy + '"/>' +
+          '<text class="eje" x="' + (m.izquierda - 8) + '" y="' + (yy + 4) + '" text-anchor="end">' + num(Math.round(v)) + "</text>";
+      }
+      var cada = Math.ceil(n / (ancho < 600 ? 6 : 12));
+      meses.forEach(function (d, i) {
+        var cx = m.izquierda + banda * i + banda / 2;
+        var y1 = y(d.visitas), y2 = y(d.lecturas);
+        g += '<rect x="' + (cx - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + (y(0) - y1) + '" rx="3" fill="var(--serie-1)"/>' +
+          '<rect x="' + (cx - bw / 4) + '" y="' + y2 + '" width="' + bw / 2 + '" height="' + (y(0) - y2) + '" rx="2" fill="var(--serie-2)"/>';
+        if (i % cada === 0) g += '<text class="eje" x="' + cx + '" y="' + (alto - 8) + '" text-anchor="middle">' + esc(nombreMes(d.mes, true)) + "</text>";
+        g += '<rect x="' + (cx - banda / 2) + '" y="' + m.arriba + '" width="' + banda + '" height="' + h + '" fill="transparent" data-i="' + i + '"/>';
+      });
+      cont.innerHTML = '<svg viewBox="0 0 ' + ancho + " " + alto + '" role="img" aria-label="Visitas por mes">' + g + '</svg><div class="tip" hidden></div>';
+      var svg = $("svg", cont), tip = $(".tip", cont);
+      $$("[data-i]", svg).forEach(function (r) {
+        function mostrar() {
+          var d = meses[Number(r.dataset.i)], caja = svg.getBoundingClientRect(), esc2 = caja.width / ancho;
+          tip.hidden = false;
+          tip.innerHTML = "<b>" + esc(nombreMes(d.mes)) + "</b>" +
+            '<div><span><i style="background:var(--serie-1)"></i>Visitas</span><span>' + num(d.visitas) + "</span></div>" +
+            '<div><span><i style="background:var(--serie-2)"></i>Lecturas</span><span>' + num(d.lecturas) + "</span></div>" +
+            "<div><span>Publicadas</span><span>" + num(d.publicadas) + "</span></div>";
+          var cx = (m.izquierda + banda * Number(r.dataset.i) + banda / 2) * esc2;
+          tip.style.left = Math.max(80, Math.min(caja.width - 80, cx)) + "px";
+          tip.style.top = y(d.visitas) * esc2 + "px";
+        }
+        r.addEventListener("pointerenter", mostrar);
+        r.addEventListener("pointerdown", mostrar);
+        r.addEventListener("pointerleave", function () { tip.hidden = true; });
+        r.style.cursor = "pointer";
+        r.addEventListener("click", function () { location.hash = "#/estadisticas?mes=" + meses[Number(r.dataset.i)].mes; });
+      });
+    }
+    dibujar();
+    var t;
+    var ro = new ResizeObserver(function () { clearTimeout(t); t = setTimeout(function () { if (document.body.contains(cont)) dibujar(); else ro.disconnect(); }, 120); });
+    ro.observe(cont);
   }
 
   function tablaAnuncios(r) {
@@ -990,7 +1279,8 @@
   }
 
   /** Gráfico de líneas en SVG: visitas (área + línea) y visitantes (línea), con cruz y tooltip */
-  function graficoLineas(cont, serie) {
+  function graficoLineas(cont, serie, nombres) {
+    nombres = nombres || { visitas: "Visitas", visitantes: "Visitantes" };
     function dibujar() {
       var ancho = Math.max(300, cont.clientWidth || 600);
       var alto = ancho < 600 ? 220 : 280;
@@ -1029,8 +1319,8 @@
         '<path d="' + area + '" fill="url(#relleno-visitas)"/>' +
         '<path d="' + linea("visitas") + '" fill="none" stroke="var(--serie-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
         '<path d="' + linea("visitantes") + '" fill="none" stroke="var(--serie-2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
-        '<text class="etiqueta-serie" x="' + (x(n - 1) + 8) + '" y="' + (yv + 4) + '">Visitas</text>' +
-        '<text class="etiqueta-serie" x="' + (x(n - 1) + 8) + '" y="' + (yu + 4) + '">Visitantes</text>' +
+        '<text class="etiqueta-serie" x="' + (x(n - 1) + 8) + '" y="' + (yv + 4) + '">' + nombres.visitas + '</text>' +
+        '<text class="etiqueta-serie" x="' + (x(n - 1) + 8) + '" y="' + (yu + 4) + '">' + nombres.visitantes + '</text>' +
         '<g id="cruz" style="display:none"><line x1="0" x2="0" y1="' + m.arriba + '" y2="' + (m.arriba + h) + '" stroke="#5B7A63" stroke-width="1"/>' +
         '<circle r="5" fill="var(--serie-1)" stroke="#15251A" stroke-width="2" data-p="visitas"/><circle r="5" fill="var(--serie-2)" stroke="#15251A" stroke-width="2" data-p="visitantes"/></g>' +
         '<rect x="' + m.izquierda + '" y="' + m.arriba + '" width="' + w + '" height="' + h + '" fill="transparent" id="captura"/>' +
@@ -1049,8 +1339,8 @@
         $('[data-p="visitantes"]', cruz).setAttribute("cx", x(i)); $('[data-p="visitantes"]', cruz).setAttribute("cy", y(d.visitantes));
         tip.hidden = false;
         tip.innerHTML = "<b>" + esc(diaLargo(d.dia)) + "</b>" +
-          '<div><span><i style="background:var(--serie-1)"></i>Visitas</span><span>' + num(d.visitas) + "</span></div>" +
-          '<div><span><i style="background:var(--serie-2)"></i>Visitantes</span><span>' + num(d.visitantes) + "</span></div>";
+          '<div><span><i style="background:var(--serie-1)"></i>' + nombres.visitas + '</span><span>' + num(d.visitas) + "</span></div>" +
+          '<div><span><i style="background:var(--serie-2)"></i>' + nombres.visitantes + '</span><span>' + num(d.visitantes) + "</span></div>";
         var escala = caja.width / ancho;
         var left = x(i) * escala;
         left = Math.max(80, Math.min(caja.width - 80, left));
