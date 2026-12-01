@@ -47,6 +47,21 @@
     if (r) { t.title = t.textContent; t.textContent = r; }
   });
 
+  /* ---------- Visita: el navegador avisa que la página se abrió de verdad (los robots no ejecutan esto) ---------- */
+  (function () {
+    if (navigator.webdriver) return;
+    function avisar() {
+      var datos = JSON.stringify({ ruta: location.pathname, ref: document.referrer });
+      try {
+        if (navigator.sendBeacon) navigator.sendBeacon("/api/visita", new Blob([datos], { type: "application/json" }));
+        else fetch("/api/visita", { method: "POST", body: datos, headers: { "Content-Type": "application/json" }, keepalive: true });
+      } catch (e) {}
+    }
+    /* Si el navegador precargó la página sin mostrarla, espera a que la persona la abra */
+    if (document.prerendering) document.addEventListener("prerenderingchange", avisar, { once: true });
+    else avisar();
+  })();
+
   /* ---------- Motor de anuncios ---------- */
   var vistos = {};
   function evento(id, tipo) {

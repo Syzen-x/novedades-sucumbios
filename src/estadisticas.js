@@ -10,8 +10,11 @@ export function hoy() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
 }
 
-function origen(c) {
-  const ref = c.req.header("referer") || "";
+/* Servidores de nube y centros de datos: desde ahí no navega la gente, sino robots */
+const NUBE = /amazon|aws|google|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|vultr|choopa|oracle|alibaba|tencent|huawei cloud|contabo|leaseweb|m247|datacamp|cloudflare|fastly|scaleway|ionos|hostinger|godaddy|hosting|datacenter|data center|server|colocation|vps/i;
+const desdeNube = (c) => NUBE.test(c.req.raw.cf?.asOrganization || "");
+
+function origen(c, ref) {
   let host = "";
   try { host = new URL(ref).hostname.replace(/^www\./, ""); } catch { return "Directo"; }
   if (!host || host === new URL(c.req.url).hostname.replace(/^www\./, "")) return "Directo";
@@ -30,24 +33,44 @@ async function huella(texto) {
   return [...new Uint8Array(buf)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Registra la visita sin demorar la respuesta (no guarda la IP, solo una huella diaria anónima) */
-export function registrarVisita(c, ruta, noticiaId = null) {
-  if (c.get("usuario") || esBot(c) || c.req.method !== "GET") return;
-  const tarea = (async () => {
-    const dia = hoy();
-    const ua = c.req.header("user-agent") || "";
-    const visitante = await huella(`${c.env.SECRETO}|${dia}|${c.req.header("cf-connecting-ip") || ""}|${ua}`);
-    const dispositivo = /mobi|android|iphone/i.test(ua) ? "Celular" : /ipad|tablet/i.test(ua) ? "Tablet" : "Computadora";
-    const sentencias = [["INSERT INTO visitas (dia, ruta, noticia_id, visitante, dispositivo, origen) VALUES (?, ?, ?, ?, ?, ?)",
-      dia, ruta, noticiaId, visitante, dispositivo, origen(c)]];
-    if (noticiaId) sentencias.push(["UPDATE noticias SET vistas = vistas + 1 WHERE id = ?", noticiaId]);
-    await base(c.env).lote(sentencias);
-  })().catch((e) => console.error("visita", e.message));
-  c.executionCtx.waitUntil(tarea);
+/** Qué página se visitó: solo cuenta rutas reales de la web (y noticias publicadas) */
+async function paginaValida(b, ruta) {
+  ruta = String(ruta || "").split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  if (ruta.length > 200) return null;
+  if (["/", "/en-vivo", "/buscar"].includes(ruta)) return { ruta, noticiaId: null };
+  const [, tipo, valor, sobra] = ruta.split("/");
+  if (sobra !== undefined || !valor) return null;
+  if (tipo === "canton" && config.cantones.some((x) => slug(x) === valor)) return { ruta, noticiaId: null };
+  if (tipo === "seccion" && config.secciones.some((x) => slug(x) === valor)) return { ruta, noticiaId: null };
+  if (tipo === "noticia") {
+    const n = await b.uno("SELECT id FROM noticias WHERE slug = ? AND estado = 'publicada' AND publicada_en <= strftime('%Y-%m-%dT%H:%M:%fZ','now')", valor);
+    if (n) return { ruta, noticiaId: n.id };
+  }
+  return null;
+}
+
+/**
+ * Registra una visita avisada por el navegador cuando la página ya se abrió.
+ * Los robots casi nunca ejecutan JavaScript, así que no llegan a contarse.
+ * No guarda la IP, solo una huella diaria anónima.
+ */
+export async function registrarVisita(c, datos) {
+  if (c.get("usuario") || esBot(c) || desdeNube(c)) return;
+  const b = base(c.env);
+  const pagina = await paginaValida(b, datos.ruta);
+  if (!pagina) return;
+  const dia = hoy();
+  const ua = c.req.header("user-agent") || "";
+  const visitante = await huella(`${c.env.SECRETO}|${dia}|${c.req.header("cf-connecting-ip") || ""}|${ua}`);
+  const dispositivo = /mobi|android|iphone/i.test(ua) ? "Celular" : /ipad|tablet/i.test(ua) ? "Tablet" : "Computadora";
+  const sentencias = [["INSERT INTO visitas (dia, ruta, noticia_id, visitante, dispositivo, origen) VALUES (?, ?, ?, ?, ?, ?)",
+    dia, pagina.ruta, pagina.noticiaId, visitante, dispositivo, origen(c, String(datos.ref || "").slice(0, 500))]];
+  if (pagina.noticiaId) sentencias.push(["UPDATE noticias SET vistas = vistas + 1 WHERE id = ?", pagina.noticiaId]);
+  await b.lote(sentencias);
 }
 
 export async function registrarEventoAnuncio(c, anuncioId, tipo) {
-  if (c.get("usuario") || esBot(c)) return;
+  if (c.get("usuario") || esBot(c) || desdeNube(c)) return;
   if (!["vista", "clic"].includes(tipo) || !Number.isInteger(anuncioId)) return;
   await base(c.env).correr("INSERT INTO eventos_anuncio (dia, anuncio_id, tipo) VALUES (?, ?, ?)", hoy(), anuncioId, tipo);
 }

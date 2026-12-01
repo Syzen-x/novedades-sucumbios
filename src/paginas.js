@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { base, ajustes } from "./db.js";
 import { config, sitio } from "./config.js";
 import { escapar as e, slug, textoAHtml, textoPlano, fechaLarga, idYoutube } from "./util.js";
-import { registrarVisita, hoy } from "./estadisticas.js";
+import { hoy } from "./estadisticas.js";
 import { enMedia } from "./archivos.js";
 
 export const paginas = new Hono();
 
 const POR_PAGINA = 12;
-const VERSION = 11;
+const VERSION = 12;
 const cantonDeSlug = (s) => config.cantones.find((c) => slug(c) === s);
 const seccionDeSlug = (s) => config.secciones.find((c) => slug(c) === s);
 const urlNoticia = (n) => `/noticia/${n.slug}`;
@@ -417,7 +417,6 @@ paginas.get("/", async (c) => {
     ...(pagina === 1 ? config.secciones.filter((s) => s !== "Actualidad").map((s) =>
       b.todos(`SELECT * FROM noticias WHERE ${PUBLICADAS} AND seccion = ? ORDER BY publicada_en DESC LIMIT 3`, s)) : []),
   ]);
-  registrarVisita(c, "/");
   const [principal, ...secundarias] = cabecera;
   const bloquesSeccion = config.secciones.filter((s) => s !== "Actualidad")
     .map((s, i) => ({ s, lista: porSeccion[i] || [] })).filter((x) => x.lista.length).slice(0, 4);
@@ -502,7 +501,6 @@ async function listado(c, { titulo, descripcion, raiz, filtro, valor, actual, ca
     b.todos(`SELECT * FROM noticias WHERE ${PUBLICADAS} AND ${filtro} = ? ORDER BY publicada_en DESC LIMIT ? OFFSET ?`, valor, POR_PAGINA, (pagina - 1) * POR_PAGINA),
     b.uno(`SELECT COUNT(*) AS n FROM noticias WHERE ${PUBLICADAS} AND ${filtro} = ?`, valor),
   ]);
-  registrarVisita(c, raiz);
   const cuenta = total.n === 1 ? "1 noticia publicada" : `${total.n} noticias publicadas`;
   const migas = `<nav class="migas" aria-label="Estás en"><a href="/">Portada</a><span aria-hidden="true">/</span><span>${e(valor)}</span></nav>`;
   const portada = canton
@@ -572,7 +570,6 @@ paginas.get("/en-vivo", async (c) => {
     b.todos("SELECT * FROM transmisiones WHERE estado = 'terminada' ORDER BY inicio DESC LIMIT 12"),
     b.todos("SELECT * FROM transmisiones WHERE estado = 'programada' AND programada_para > ? ORDER BY programada_para LIMIT 5", new Date().toISOString()),
   ]);
-  registrarVisita(c, "/en-vivo");
   const v = d.vivo;
   const evento = (t) => ({
     "@context": "https://schema.org", "@type": "VideoObject", name: t.titulo, description: t.descripcion || t.titulo,
@@ -660,7 +657,6 @@ paginas.get("/noticia/:slug", async (c) => {
   const n = await b.uno("SELECT n.*, u.nombre AS autor FROM noticias n LEFT JOIN usuarios u ON u.id = n.autor_id WHERE n.slug = ?", c.req.param("slug"));
   const visible = n && n.estado === "publicada" && new Date(n.publicada_en) <= new Date();
   if (!n || (!visible && !c.get("usuario"))) return noEncontrada(c);
-  if (visible) registrarVisita(c, urlNoticia(n), n.id);
 
   const [d, relacionadas] = await Promise.all([
     comunes(c),
@@ -752,7 +748,6 @@ paginas.get("/buscar", async (c) => {
     termino ? base(c.env).todos(`SELECT * FROM noticias WHERE ${PUBLICADAS} AND (titulo LIKE ? OR resumen LIKE ? OR contenido LIKE ?)
       ORDER BY publicada_en DESC LIMIT 30`, patron, patron, patron) : [],
   ]);
-  registrarVisita(c, "/buscar");
   return html(c, `${cabeza(d, { titulo: termino ? `Resultados para "${termino}"` : "Buscar noticias", canonica: "/buscar", noindex: true })}
 <body class="busqueda">
   ${encabezado(d, "buscar")}

@@ -3,7 +3,7 @@ import { base, slugUnico, ajustes, guardarAjuste } from "./db.js";
 import { config } from "./config.js";
 import { ahoraIso, idYoutube } from "./util.js";
 import { requiere, mismoOrigen, limiteIngreso, iniciarSesion, cerrarSesion, verificarClave, hashClave, validarClave, crearUsuario } from "./auth.js";
-import { resumen, historico, rankingNoticias, detalleNoticia, registrarEventoAnuncio } from "./estadisticas.js";
+import { resumen, historico, rankingNoticias, detalleNoticia, registrarEventoAnuncio, registrarVisita } from "./estadisticas.js";
 import { TIPOS, MAXIMO, archivosListos, nuevaClave, urlFirmada, borrarArchivo } from "./archivos.js";
 
 export const api = new Hono();
@@ -323,6 +323,12 @@ api.put("/ajustes", requiere("admin"), async (c) => {
   await guardarAjuste(c.env, "whatsapp", texto(d.whatsapp, 20).replace(/[^\d]/g, ""));
   await guardarAjuste(c.env, "seguidores", texto(d.seguidores, 12) || config.seguidores);
   return c.json({ ok: true });
+});
+
+/* ---------------- Público: visitas de páginas (las avisa el navegador) ---------------- */
+api.post("/visita", async (c) => {
+  try { await registrarVisita(c, JSON.parse(await c.req.text())); } catch (e) { console.error("visita", e.message); }
+  return c.body(null, 204);
 });
 
 /* ---------------- Público: vistas y clics de anuncios ---------------- */
