@@ -654,7 +654,7 @@ function compartir(d, n) {
 
 paginas.get("/noticia/:slug", async (c) => {
   const b = base(c.env);
-  const n = await b.uno("SELECT n.*, u.nombre AS autor FROM noticias n LEFT JOIN usuarios u ON u.id = n.autor_id WHERE n.slug = ?", c.req.param("slug"));
+  const n = await b.uno("SELECT n.* FROM noticias n WHERE n.slug = ?", c.req.param("slug"));
   const visible = n && n.estado === "publicada" && new Date(n.publicada_en) <= new Date();
   if (!n || (!visible && !c.get("usuario"))) return noEncontrada(c);
 
@@ -671,7 +671,7 @@ paginas.get("/noticia/:slug", async (c) => {
     ? `<figure class="medio"><img src="${e(n.imagen)}" alt="${e(n.imagen_texto || n.titulo)}" fetchpriority="high">${n.imagen_texto ? `<figcaption>${e(n.imagen_texto)}</figcaption>` : ""}</figure>`
     : "";
   const actualizada = new Date(n.actualizada_en) - new Date(n.publicada_en) > 60e3;
-  const inicial = (n.autor || config.nombre).trim().charAt(0).toUpperCase();
+  const inicial = config.nombre.trim().charAt(0).toUpperCase(); // nunca se muestra quién publicó
 
   return html(c, `${cabeza(d, {
     titulo: n.titulo, descripcion, canonica: urlNoticia(n), imagen: n.imagen, tipo: "article", noindex: !visible,
@@ -686,7 +686,7 @@ paginas.get("/noticia/:slug", async (c) => {
         image: [d.abs(n.imagen || "/assets/compartir.jpg")],
         datePublished: n.publicada_en, dateModified: n.actualizada_en, articleSection: n.seccion, keywords: [n.canton, "Sucumbíos", n.seccion].join(", "), inLanguage: "es-EC",
         contentLocation: { "@type": "Place", name: `${n.canton}, Sucumbíos, Ecuador` },
-        author: n.autor ? { "@type": "Person", name: n.autor } : { "@type": "Organization", name: config.nombre, url: d.sitio + "/" },
+        author: { "@type": "Organization", name: config.nombre, url: d.sitio + "/" },
         publisher: { "@type": "NewsMediaOrganization", name: config.nombre, logo: { "@type": "ImageObject", url: d.abs("/assets/icono-512.png") } },
         ...(n.video && n.video.startsWith("/subidas/") ? { video: { "@type": "VideoObject", name: n.titulo, description: descripcion,
           contentUrl: d.abs(n.video), thumbnailUrl: d.abs(n.imagen || "/assets/compartir.jpg"), uploadDate: n.publicada_en } } : {}) },
@@ -710,7 +710,7 @@ paginas.get("/noticia/:slug", async (c) => {
         ${n.resumen ? `<p class="articulo-resumen">${e(n.resumen)}</p>` : ""}
         <div class="articulo-meta">
           <span class="autor-inicial" aria-hidden="true">${e(inicial)}</span>
-          <span class="articulo-meta-texto"><strong>${n.autor ? e(n.autor) : "Redacción Novedades Sucumbíos"}</strong>
+          <span class="articulo-meta-texto"><strong>Redacción Novedades Sucumbíos</strong>
             <span>${tiempo(n.publicada_en)} · ${lectura} min de lectura${actualizada ? ` · Actualizada: <time datetime="${e(n.actualizada_en)}">${e(fechaLarga(n.actualizada_en))}</time>` : ""}</span></span>
         </div>
       </header>
