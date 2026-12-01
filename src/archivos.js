@@ -11,6 +11,11 @@ export const CLAVE_VALIDA = /^subidas\/\d{4}-\d{2}\/[a-f0-9]{16}\.(jpg|png|webp|
 
 export const archivosListos = (env) => Boolean(env.MEDIA_URL && env.SUBIDA_URL && env.MEDIA_SECRETO);
 
+// Mientras no esté el VPS, los archivos chicos se guardan en Cloudflare KV y se sirven desde /subidas/.
+// OJO al conectar el VPS: copiar antes al VPS lo que haya en KV (las páginas pasarán a apuntar al VPS).
+export const MAXIMO_KV = 25 * 1024 * 1024;
+export const kvListo = (env) => !archivosListos(env) && Boolean(env.ARCHIVOS);
+
 async function firma(secreto, metodo, clave, expira) {
   const llave = await crypto.subtle.importKey("raw", new TextEncoder().encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sello = await crypto.subtle.sign("HMAC", llave, new TextEncoder().encode(`${metodo}\n${clave}\n${expira}`));
@@ -29,7 +34,9 @@ export async function urlFirmada(env, metodo, clave, minutos = 120) {
 }
 
 export async function borrarArchivo(env, clave) {
-  if (!archivosListos(env) || !CLAVE_VALIDA.test(clave)) return;
+  if (!CLAVE_VALIDA.test(clave)) return;
+  if (env.ARCHIVOS) await env.ARCHIVOS.delete(clave).catch(() => {});
+  if (!archivosListos(env)) return;
   try {
     await fetch(await urlFirmada(env, "DELETE", clave, 5), { method: "DELETE" });
   } catch (e) {

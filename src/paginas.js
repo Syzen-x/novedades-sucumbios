@@ -767,8 +767,13 @@ paginas.get("/buscar", async (c) => {
 });
 
 /* ---------------- Fotos y videos: están en el VPS ---------------- */
-paginas.get("/subidas/*", (c) => {
-  const destino = enMedia(c.env, new URL(c.req.url).pathname);
+paginas.get("/subidas/*", async (c) => {
+  const ruta = new URL(c.req.url).pathname;
+  if (c.env.ARCHIVOS) {
+    const { value, metadata } = await c.env.ARCHIVOS.getWithMetadata(ruta.slice(1), { type: "stream", cacheTtl: 86400 });
+    if (value) return c.body(value, 200, { "content-type": metadata?.tipo || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" });
+  }
+  const destino = enMedia(c.env, ruta);
   return destino.startsWith("http") ? c.redirect(destino, 302) : c.text("Archivo no encontrado", 404);
 });
 

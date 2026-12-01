@@ -23,6 +23,8 @@
       "migrations_dir": "migraciones"
     }
   ],
+  // Fotos mientras no esté el VPS (máx. 25 MB por archivo)
+  "kv_namespaces": [{ "binding": "ARCHIVOS", "id": "8624230b955647b498794ce5b3ef1dd2" }],
   "vars": {
     "SITIO_URL": "https://novedadessucumbios.com",
     // Archivos en el VPS. Déjalos vacíos hasta tener el VPS listo.

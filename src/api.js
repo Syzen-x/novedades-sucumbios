@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { ahoraIso, idYoutube } from "./util.js";
 import { requiere, mismoOrigen, limiteIngreso, iniciarSesion, cerrarSesion, verificarClave, hashClave, validarClave, crearUsuario } from "./auth.js";
 import { resumen, historico, rankingNoticias, detalleNoticia, registrarEventoAnuncio, registrarVisita } from "./estadisticas.js";
-import { TIPOS, MAXIMO, archivosListos, nuevaClave, urlFirmada, borrarArchivo } from "./archivos.js";
+import { TIPOS, MAXIMO, MAXIMO_KV, CLAVE_VALIDA, archivosListos, kvListo, nuevaClave, urlFirmada, borrarArchivo } from "./archivos.js";
 
 export const api = new Hono();
 api.use("*", mismoOrigen);
@@ -45,15 +45,36 @@ api.put("/yo/clave", requiere(), async (c) => {
 /* ---------------- Subida de archivos al VPS ---------------- */
 // El panel pide permiso aquí y luego sube el archivo directo al VPS con la dirección firmada.
 api.post("/subir/permiso", requiere(), async (c) => {
-  if (!archivosListos(c.env)) {
+  const kv = kvListo(c.env);
+  if (!archivosListos(c.env) && !kv) {
     return error(c, 503, "Todavía no está conectado el servidor de archivos (VPS). Mientras tanto, para videos pega un enlace de YouTube o Facebook.");
   }
   const { tipo, tamano } = await cuerpo(c);
   if (!TIPOS[tipo]) return error(c, 400, "Formato no permitido. Usa JPG, PNG, WEBP, GIF, MP4 o WEBM.");
   if (!(Number(tamano) > 0)) return error(c, 400, "El archivo está vacío.");
+  if (kv && Number(tamano) > MAXIMO_KV) {
+    return error(c, 400, TIPOS[tipo][0] === "video"
+      ? "Por ahora los videos pueden pesar hasta 25 MB. Súbelo a YouTube o Facebook y pega el enlace."
+      : "La imagen pesa más de 25 MB. Achícala e inténtalo de nuevo.");
+  }
   if (Number(tamano) > MAXIMO) return error(c, 400, "El archivo pesa más de 1 GB. Recórtalo o súbelo a YouTube y pega el enlace.");
   const clave = nuevaClave(tipo);
-  return c.json({ subir: await urlFirmada(c.env, "PUT", clave), url: "/" + clave, tipo: TIPOS[tipo][0] });
+  const subir = kv ? "/api/subir/" + clave : await urlFirmada(c.env, "PUT", clave);
+  return c.json({ subir, url: "/" + clave, tipo: TIPOS[tipo][0] });
+});
+
+// Sin VPS: el panel sube aquí y el archivo queda en Cloudflare KV
+api.put("/subir/*", requiere(), async (c) => {
+  if (!kvListo(c.env)) return error(c, 503, "La subida directa no está disponible.");
+  const clave = c.req.path.replace(/^\/api\/subir\//, "");
+  const tipo = (c.req.header("content-type") || "").split(";")[0].trim();
+  if (!CLAVE_VALIDA.test(clave) || !TIPOS[tipo] || !clave.endsWith("." + TIPOS[tipo][1])) return error(c, 400, "Archivo no válido.");
+  const datos = await c.req.arrayBuffer();
+  if (!datos.byteLength) return error(c, 400, "El archivo está vacío.");
+  if (datos.byteLength > MAXIMO_KV) return error(c, 400, "El archivo pesa más de 25 MB.");
+  if (await c.env.ARCHIVOS.get(clave, "stream")) return error(c, 409, "Ese archivo ya existe.");
+  await c.env.ARCHIVOS.put(clave, datos, { metadata: { tipo } });
+  return c.json({ ok: true });
 });
 
 /** Borra del VPS los archivos que ya no usa ninguna noticia ni anuncio */
