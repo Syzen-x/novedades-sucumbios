@@ -8,7 +8,7 @@ import { enMedia } from "./archivos.js";
 export const paginas = new Hono();
 
 const POR_PAGINA = 12;
-const VERSION = 12;
+const VERSION = 13;
 const cantonDeSlug = (s) => config.cantones.find((c) => slug(c) === s);
 const seccionDeSlug = (s) => config.secciones.find((c) => slug(c) === s);
 const urlNoticia = (n) => `/noticia/${n.slug}`;
@@ -480,7 +480,7 @@ paginas.get("/", async (c) => {
       <div class="bloque-cabeza"><h2 id="cantones-titulo" class="titulo-bloque">Sucumbíos, cantón por cantón</h2></div>
       <div class="cantones-portada-grid">${config.cantones.map((ct) => {
         const u = ultimaDe[ct];
-        return `<a class="canton-tarjeta revelar" style="${cc(ct)}" href="${urlCanton(ct)}">${motivo(ct)}
+        return `<a class="canton-tarjeta revelar" style="${cc(ct)}" href="${urlCanton(ct)}"><img class="canton-tarjeta-foto" src="/assets/cantones/${slug(ct)}.webp?v=1" alt="" width="720" height="720" loading="lazy" decoding="async">
           <small>${ct === "Provincia" ? "Toda la provincia" : "Cantón"}</small><strong>${e(ct)}</strong><span class="canton-tarjeta-lema">${e(identidad(ct).lema)}</span>
           ${u ? `<span class="canton-tarjeta-ultima">${e(u.titulo)}</span>` : ""}</a>`;
       }).join("")}</div>
