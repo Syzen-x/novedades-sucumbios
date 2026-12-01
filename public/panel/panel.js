@@ -491,7 +491,7 @@
       cambiar: function (u) { foto.url = u; marcarCambio(); },
       aceptar: "image/*",
       textoBoton: "Subir foto",
-      textoVacio: "<strong>Subir foto principal</strong>JPG, PNG o WEBP. Ideal horizontal, 1600 px de ancho o más.",
+      textoVacio: "<strong>Subir foto principal</strong>JPG, PNG o WEBP. Medida ideal: 1500 × 1000 px (horizontal 3:2).",
       previa: function (u) { return '<img src="' + esc(u) + '" alt="Foto principal">'; },
       permitirEnlace: false,
     });
